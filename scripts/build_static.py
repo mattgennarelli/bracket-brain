@@ -14,7 +14,6 @@ import os
 import re
 import shutil
 import sys
-from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "data")
@@ -63,21 +62,25 @@ def build(out_dir, api_base=DEFAULT_API_BASE):
             games = results.get("games", []) if isinstance(results, dict) else results
             # Partial years are served live by the API instead.
             if len(games) >= 63:
-                _write(out_dir, f"scores/{year}.json", scores_from_results(games))
+                field = []
+                if _exists(f"bracket_{year}.json"):
+                    entry = _read(f"bracket_{year}.json")
+                    field = [t["team"] for r in entry["regions"].values() for t in r]
+                    field += [g[k] for g in entry.get("first_four", [])
+                              for k in ("team_a", "team_b") if g.get(k)]
+                _write(out_dir, f"scores/{year}.json", scores_from_results(games, field))
 
     if _exists("benchmark_results.json"):
         _write(out_dir, "benchmark.json", {**_read("benchmark_results.json"), "available": True})
 
     current = years[-1]
-    updated = None
-    merged = os.path.join(DATA_DIR, f"teams_merged_{current}.json")
-    if os.path.isfile(merged):
-        updated = datetime.fromtimestamp(os.path.getmtime(merged), tz=timezone.utc).isoformat()
+    dates = _read("data_dates.json") if _exists("data_dates.json") else {}
     _write(out_dir, "health.json", {
         "status": "ok",
         "available_years": years,
         "current_year": current,
-        "data_updated_at": updated,
+        "data_updated_at": dates.get(str(current)),
+        "data_dates": dates,
     })
 
     with open(os.path.join(ROOT, "web", "index.html")) as f:

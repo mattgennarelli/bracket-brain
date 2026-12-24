@@ -8,6 +8,7 @@ Fetch all data sources and merge into a single teams file for the bracket.
 Output: data/teams_merged_YYYY.json — one record per team with adj_o, adj_d, adj_tempo, barthag, luck (if any), star_score (if any).
 """
 import json
+from datetime import date
 import os
 import sys
 
@@ -628,7 +629,21 @@ def build_merged_teams(year=2026, *, fetch_conf_tourney=False, fetch_injuries_fl
     with open(out_path, "w") as f:
         json.dump(out_list, f, indent=2)
     print(f"\nMerged {len(out_list)} teams -> {out_path}")
+    record_data_date(year)
     return 0
+
+
+def record_data_date(year, today=None):
+    """The site shows this as the data date; file times would give the build date."""
+    path = os.path.join(DATA_DIR, "data_dates.json")
+    dates = {}
+    if os.path.isfile(path):
+        with open(path) as f:
+            dates = json.load(f)
+    dates[str(year)] = (today or date.today()).isoformat()
+    with open(path, "w") as f:
+        json.dump(dict(sorted(dates.items())), f, indent=2)
+        f.write("\n")
 
 
 def main():

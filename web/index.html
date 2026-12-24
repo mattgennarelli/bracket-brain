@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏀</text></svg>">
 <title>Bracket Brain — March Madness Predictions</title>
 <meta name="description" content="NCAA tournament bracket predictions powered by Monte Carlo simulation and tempo-adjusted efficiency metrics.">
 <style>
@@ -86,7 +87,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
    CSS needed. .game.readonly just drops the pointer affordance. */
 .game.readonly { cursor:default; }
 
-.bracket-wrap { display:flex; align-items:center; justify-content:center; padding:16px 8px; min-width:1400px; }
+.bracket-wrap { display:flex; align-items:center; justify-content:center; padding:16px 8px; }
 .bracket-grid { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); grid-template-rows:auto auto; align-items:center; width:100%; }
 .bracket-cell--tl { grid-column:1; grid-row:1; }
 .bracket-cell--tr { grid-column:3; grid-row:1; }
@@ -99,7 +100,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 .rounds { display:flex; gap:0; align-items:stretch; }
 .region-bracket.flipped > .rounds { flex-direction:row-reverse; }
 .round { display:flex; flex-direction:column; justify-content:space-around;
-  min-width:128px; max-width:155px; flex:1; padding:0 14px 0 2px; }
+  min-width:0; max-width:155px; flex:1; padding:0 14px 0 2px; }
 .round.round-last { padding-right:2px; }
 .region-bracket.flipped .round { padding:0 2px 0 14px; }
 .region-bracket.flipped .round.round-last { padding-left:2px; }
@@ -118,34 +119,48 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 .region-bracket.flipped .round:not(.round-last) .game-pair::before {
   right:auto; left:-14px; transform:translateX(-14px); }
 .game { margin:1px 0; position:relative; cursor:pointer; }
+.mark { font-weight:800; font-size:.74rem; flex-shrink:0; }
+.mark-right { color:var(--green); }
+.mark-wrong { color:var(--red); }
+.mark-pending { color:var(--muted); }
+.team-slot.won .tm { font-weight:800; }
+.game.readonly .team-slot.lost { color:var(--muted); }
+.game.unplayed .team-slot, .mobile-game-card.unplayed { color:var(--muted); opacity:.7; }
+.game.changed { animation:flash 1.2s ease-out; outline:2px solid var(--gold); outline-offset:1px; border-radius:3px; }
+.mobile-game-card.changed { animation:flash 1.2s ease-out; border-color:var(--gold); border-width:2px; }
+.champ-display.changed { animation:flash 1.2s ease-out; }
+@keyframes flash { 0% { background:var(--gold); transform:scale(1.06); } 100% { background:transparent; transform:scale(1); } }
+.sim-result { max-width:900px; margin:12px auto 0; padding:9px 16px; border-radius:10px; text-align:center;
+  font-size:.82rem; background:var(--surface); border:2px solid var(--gold); }
+.sim-result:empty { display:none; }
+.legend { display:flex; flex-wrap:wrap; justify-content:center; gap:4px 18px; padding:6px 14px;
+  font-size:.72rem; color:var(--muted); background:var(--surface); border-bottom:1px solid var(--border); }
+.legend .swatch { display:inline-block; width:11px; height:11px; border-radius:3px; vertical-align:-1px;
+  margin-right:5px; border:1px solid var(--primary); background:var(--primary-bg); }
+.legend .swatch.gray { border-color:var(--muted); background:var(--border); }
+.odds-note { max-width:720px; margin:14px auto 0; padding:0 20px; font-size:.78rem; color:var(--muted); }
 .team-slot { display:flex; align-items:center; gap:4px; padding:3px 6px;
   background:var(--surface); border:1px solid var(--border); cursor:pointer;
   transition:all .12s; font-size:.72rem; min-height:22px; overflow:hidden; }
 .team-slot:first-child { border-radius:3px 3px 0 0; border-bottom:none; }
 .team-slot:last-of-type { border-radius:0 0 3px 3px; }
 .team-slot:hover { border-color:var(--primary); z-index:2; background:var(--primary-bg); }
-.team-slot.picked { background:var(--green-bg); border-color:var(--green); }
-.team-slot.picked .tm { color:var(--green); font-weight:700; }
-.team-slot.locked { background:rgba(26,135,84,.12); }
+.team-slot.picked { background:var(--primary-bg); border-color:var(--primary); }
+.team-slot.picked .tm { color:var(--primary); font-weight:700; }
+.team-slot.locked { border-width:2px; }
 .team-slot.locked .tm::after { content:' \1F512'; font-size:.5rem; }
 .team-slot .sd { color:var(--muted); font-size:.62rem; font-weight:700; min-width:14px;
   text-align:right; flex-shrink:0; }
 .team-slot .tm { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; }
 .team-slot .sc { color:var(--muted); font-size:.68rem; font-weight:700; min-width:18px; text-align:right; flex-shrink:0; }
 .team-slot.empty { opacity:.35; cursor:default; }
-.team-slot.upset-pick { border-color:var(--red); }
-.team-slot.upset-pick.picked { background:var(--red-bg); }
-.team-slot.upset-pick.picked .tm { color:var(--red); }
 .team-slot.picked .sc { color:inherit; }
 .region-bracket.flipped .team-slot { flex-direction:row-reverse; text-align:right; }
 .region-bracket.flipped .team-slot .sd { text-align:left; }
 .region-bracket.flipped .info-btn { right:auto; left:1px; }
 .game-status { min-height:14px; margin-top:2px; text-align:center; font-size:.62rem; color:var(--muted); }
-.game-status.provenance { font-weight:700; cursor:help; }
-.game-status.provenance-actual { color:var(--green); }
-.game-status.provenance-wrong { color:var(--red); }
 .ff-center { display:flex; flex-direction:column; align-items:center; justify-content:center;
-  min-width:200px; gap:8px; padding:10px 8px; }
+  min-width:184px; gap:8px; padding:10px 2px; }
 .ff-game-label { font-size:.62rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); text-align:center; }
 .ff-center .game { width:180px; }
 .ff-center .champ-banner { text-align:center; margin-top:10px; padding:8px; }
@@ -175,10 +190,10 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 .close-btn:hover { color:var(--text); background:var(--surface2); }
 .conf-badge { display:inline-flex; align-items:center; padding:2px 8px; border-radius:4px;
   font-size:.63rem; font-weight:800; letter-spacing:.04em; }
-.conf-lock   { background:rgba(26,135,84,.12); color:var(--green); }
+.conf-lock   { background:var(--primary-bg); color:var(--primary); }
 .conf-strong { background:rgba(26,109,204,.12); color:var(--primary); }
-.conf-lean   { background:rgba(217,119,6,.12); color:var(--gold); }
-.conf-tossup { background:rgba(198,40,40,.1); color:var(--red); }
+.conf-lean   { background:var(--surface2); color:var(--text); }
+.conf-tossup { background:var(--surface2); color:var(--muted); }
 
 /* Win probability display */
 .ap-prob-section { margin-bottom:16px; }
@@ -186,15 +201,15 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 .ap-team { flex:1; }
 .ap-team.right { text-align:right; }
 .ap-team-name { font-size:.88rem; font-weight:700; }
-.ap-team-name.fav { color:var(--green); }
+.ap-team-name.fav { color:var(--primary); }
 .ap-team-seed { font-size:.68rem; color:var(--muted); font-weight:600; }
 .ap-prob-pct { font-size:1.6rem; font-weight:900; line-height:1; }
-.ap-prob-pct.fav { color:var(--green); }
+.ap-prob-pct.fav { color:var(--primary); }
 .ap-prob-pct.dog { color:var(--muted); }
 .ap-bar-track { height:8px; border-radius:4px; overflow:hidden; background:var(--surface2);
   display:flex; margin-bottom:4px; }
-.ap-bar-a { background:var(--green); transition:width .4s; }
-.ap-bar-b { background:var(--red); transition:width .4s; }
+.ap-bar-a { background:var(--ca); transition:width .4s; }
+.ap-bar-b { background:var(--cb); transition:width .4s; }
 .ap-score-line { display:flex; justify-content:center; gap:6px; font-size:.82rem;
   color:var(--muted); margin-top:4px; align-items:center; }
 .ap-score-line strong { color:var(--text); font-weight:700; }
@@ -225,8 +240,9 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
   color:var(--muted); }
 .signal-val-a { font-weight:700; }
 .signal-val-b { font-weight:700; }
-.signal-val-a.lead { color:var(--green); }
-.signal-val-b.lead { color:var(--green); }
+.signal-val-a.lead { color:var(--text); }
+.signal-val-b.lead { color:var(--text); }
+.na-text { font-size:.72rem; color:var(--muted); font-style:italic; flex:1; }
 
 /* Key factors list */
 .factor-list { list-style:none; padding:0; margin:0; }
@@ -258,22 +274,22 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 
 /* Upset alert banner */
 .upset-banner { display:flex; gap:10px; align-items:flex-start; padding:10px 12px;
-  background:rgba(198,40,40,.07); border:1px solid rgba(198,40,40,.2);
+  background:rgba(217,119,6,.08); border:1px solid rgba(217,119,6,.3);
   border-radius:8px; margin-bottom:12px; font-size:.8rem; }
 .upset-banner .ub-icon { font-size:1.1rem; flex-shrink:0; }
 .upset-banner .ub-text { color:var(--muted); line-height:1.45; }
-.upset-banner .ub-label { font-weight:700; color:var(--red); }
+.upset-banner .ub-label { font-weight:700; color:var(--gold); }
 
 /* Pick recommendation box */
 .pick-box { display:flex; align-items:center; justify-content:space-between;
-  background:var(--green-bg); border:1px solid var(--green); border-radius:10px;
+  background:var(--primary-bg); border:1px solid var(--primary); border-radius:10px;
   padding:12px 16px; margin-top:4px; }
 .pick-box.tossup { background:rgba(217,119,6,.08); border-color:rgba(217,119,6,.3); }
 .pick-box .pb-label { font-size:.7rem; text-transform:uppercase; letter-spacing:.06em;
   font-weight:700; color:var(--muted); margin-bottom:1px; }
-.pick-box .pb-team { font-size:1rem; font-weight:800; color:var(--green); }
+.pick-box .pb-team { font-size:1rem; font-weight:800; color:var(--primary); }
 .pick-box.tossup .pb-team { color:var(--gold); }
-.pick-box .pb-prob { font-size:1.4rem; font-weight:900; color:var(--green); }
+.pick-box .pb-prob { font-size:1.4rem; font-weight:900; color:var(--primary); }
 .pick-box.tossup .pb-prob { color:var(--gold); }
 
 /* Roster card */
@@ -388,15 +404,21 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 .error-banner { display:none; background:#fff3f3; border:1px solid #fca5a5; border-radius:8px;
   padding:12px 18px; margin:12px 20px; font-size:.82rem; color:var(--red); }
 .error-banner.show { display:block; }
-@media (max-width:1400px) {
-  .bracket-wrap { min-width:100%; }
-  .bracket-grid { grid-template-columns:1fr; grid-template-rows:auto; row-gap:16px; }
-  .bracket-cell--tl, .bracket-cell--tr, .bracket-cell--bl, .bracket-cell--br, .ff-center-wrap {
-    grid-column:1;
-    grid-row:auto;
-  }
-  .region-bracket { max-width:100%; }
-  .ff-center { flex-direction:row; flex-wrap:wrap; justify-content:center; }
+/* Narrower laptops: tighten the bracket so team names stay readable */
+@media (max-width:1439px) {
+  .round { padding-right:9px; }
+  .region-bracket.flipped .round { padding:0 2px 0 9px; }
+  .round:not(.round-last) .game-pair::after, .round:not(.round-last) .game-pair::before { right:-9px; width:9px; }
+  .round:not(.round-last) .game-pair::before { transform:translateX(9px); }
+  .region-bracket.flipped .round:not(.round-last) .game-pair::after,
+  .region-bracket.flipped .round:not(.round-last) .game-pair::before { right:auto; left:-9px; }
+  .region-bracket.flipped .round:not(.round-last) .game-pair::before { transform:translateX(-9px); }
+  .team-slot { font-size:.68rem; padding:3px 3px; gap:2px; }
+  .team-slot .sd { min-width:11px; }
+  .team-slot .sc:empty { display:none; }
+  .info-btn { width:13px; height:13px; font-size:.5rem; }
+  .ff-center { min-width:148px; }
+  .ff-center .game { width:146px; }
 }
 
 /* ── Cold-start banner ── */
@@ -439,21 +461,20 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 .mobile-team-row { display:flex; align-items:center; gap:10px; padding:11px 12px;
   cursor:pointer; min-height:48px; transition:background .12s; }
 .mobile-team-row:not(.empty):active { background:var(--surface2); }
-.mobile-team-row.picked { background:var(--green-bg); }
-.mobile-team-row.picked .mobile-tm { color:var(--green); font-weight:700; }
-.mobile-team-row.picked .mobile-prob { color:var(--green); }
-.mobile-team-row.upset-pick.picked { background:var(--red-bg); }
-.mobile-team-row.upset-pick.picked .mobile-tm { color:var(--red); }
-.mobile-team-row.upset-pick.picked .mobile-prob { color:var(--red); }
+.mobile-team-row.picked { background:var(--primary-bg); }
+.mobile-team-row.picked .mobile-tm { color:var(--primary); font-weight:700; }
+.mobile-team-row.picked .mobile-prob { color:var(--primary); }
+.mobile-team-row.won .mobile-tm { font-weight:800; }
+.mobile-team-row.lost { color:var(--muted); }
 .mobile-team-row.empty { opacity:.4; cursor:default; }
 .mobile-seed-badge { width:26px; height:26px; border-radius:6px; background:var(--surface2);
   border:1px solid var(--border); display:flex; align-items:center; justify-content:center;
   font-size:.68rem; font-weight:800; color:var(--muted); flex-shrink:0; }
-.mobile-team-row.picked .mobile-seed-badge { background:var(--green-bg); border-color:var(--green); color:var(--green); }
+.mobile-team-row.picked .mobile-seed-badge { background:var(--primary-bg); border-color:var(--primary); color:var(--primary); }
 .mobile-tm { flex:1; font-size:.9rem; font-weight:500; }
 .mobile-prob { font-size:.75rem; font-weight:700; color:var(--muted); min-width:32px; text-align:right; }
 .mobile-prob-bar { height:3px; background:var(--border); }
-.mobile-prob-fill { height:100%; background:var(--green); transition:width .3s; }
+.mobile-prob-fill { height:100%; background:var(--primary); transition:width .3s; }
 .mobile-divider { height:1px; background:var(--border); margin:0 12px; position:relative; }
 .mobile-divider::after { content:'vs'; position:absolute; top:50%; left:50%;
   transform:translate(-50%,-50%); font-size:.6rem; color:var(--muted);
@@ -466,11 +487,13 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 /* ── Win-prob mini-bar on bracket team slots ── */
 .team-slot .prob-pip { position:absolute; bottom:0; left:0; height:2px;
   background:var(--primary); opacity:.4; transition:width .3s; pointer-events:none; }
-.team-slot.picked .prob-pip { background:var(--green); opacity:.7; }
+.team-slot.picked .prob-pip { opacity:.7; }
 
-@media (max-width: 1024px) {
+@media (max-width: 1199px) {
   .bracket-wrap { display:none !important; }
   .mobile-bracket { display:block; }
+  .mobile-bracket-body { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr)); align-items:start; }
+  .mobile-bracket-body > :only-child:not(.mobile-game-card) { grid-column:1 / -1; }
   .controls { flex-wrap:wrap; gap:8px; padding:8px 14px; }
   .champ-display { width:100%; text-align:center; margin-left:0; margin-top:2px; }
   .slider-group input[type=range] { width:90px; }
@@ -524,7 +547,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
   <button class="btn primary" id="sim-btn" aria-label="Simulate bracket" onclick="fetchBracket()">Simulate</button>
   <button class="btn" aria-label="Reset all picks" onclick="resetPicks()">Reset</button>
   <button class="btn share" id="share-btn" onclick="shareBracket()" title="Copy shareable bracket link" aria-label="Copy shareable bracket link">🔗 Share</button>
-  <div class="champ-display" aria-live="polite">
+  <div class="champ-display" id="champ-display" aria-live="polite">
     Champion: <span class="champ-name" id="champ-name">—</span>
   </div>
 </div>
@@ -535,7 +558,15 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
   <button class="tab-btn"        role="tab" aria-selected="false" aria-controls="tab-actual"  onclick="switchTab('actual')">Actual Results</button>
 </nav>
 
+<div class="legend" id="legend">
+  <span><span class="swatch"></span>Pick</span>
+  <span><span class="mark mark-right">✓</span> Correct</span>
+  <span><span class="mark mark-wrong">✗</span> Wrong</span>
+  <span><span class="swatch gray"></span>Not played</span>
+</div>
+
 <div class="tab-panel active" id="tab-bracket">
+  <div class="sim-result" id="sim-result" role="status"></div>
   <div id="provenance-summary" style="display:none"></div>
   <div class="bracket-wrap" id="bracket-wrap"></div>
   <div class="mobile-bracket" id="mobile-bracket">
@@ -545,7 +576,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 </div>
 
 <div class="tab-panel" id="tab-actual">
-  <div class="actual-note"><strong>Historical view.</strong> This shows what actually happened in the <span id="actual-year-label"></span> tournament, for reference. It's read-only and never affects the Bracket tab, which is always your own simulated bracket.</div>
+  <div class="actual-note"><strong>Historical view.</strong> This shows what actually happened in the <span id="actual-year-label"></span> tournament. Winners are in bold. ✓ means the model's bracket had that team winning in that round; ✗ means it did not.</div>
   <div class="bracket-wrap" id="actual-bracket-wrap"><div style="padding:24px;color:var(--muted)">Loading actual results...</div></div>
   <div class="mobile-bracket" id="actual-mobile-bracket">
     <div class="mobile-round-tabs" id="actual-mobile-round-tabs"></div>
@@ -554,6 +585,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 </div>
 
 <div class="tab-panel" id="tab-odds">
+  <div class="odds-note" id="odds-note"></div>
   <div id="odds-actual-key"></div>
   <div class="odds-section">
     <div class="odds-panel">
@@ -570,7 +602,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 <div class="footer">
   <p>Data: <a href="https://barttorvik.com" target="_blank" style="color:var(--primary)">Bart Torvik T-Rank</a> &middot;
      <a href="https://evanmiya.com" target="_blank" style="color:var(--primary)">EvanMiya</a> &middot;
-     Calibrated on 1,134 tournament games (2008–2026)</p>
+     Calibrated on 1,134 tournament games (2008–2026). Backtests use end-of-season ratings.</p>
 </div>
 
 <div class="analysis-overlay" id="analysis-overlay" onclick="closeAnalysis()"></div>
@@ -615,9 +647,14 @@ let simPicks = {};
 let bracketState = {};
 let bracketScores = {};
 let upsetAggression = 0.0;
-let _simTimer = null;
 let _bracketScoresInterval = null;
 let currentYear = null;
+let MODEL_DATA = null;      // the model's own bracket for currentYear
+let MODEL_WINNERS = {};     // round -> Set of teams the model has winning it
+let REAL = { winners: {}, losers: new Set() };
+let DATA_DATES = {};
+let CHANGED = new Set();    // games the last Simulate changed
+let _loadSeq = 0;
 let BAD_STATS = { adj_o: 85, adj_d: 112, adj_tempo: 64, seed: 16 };
 let _activeAnalysisGameId = null;
 let _activeAnalysisContext = null;
@@ -627,7 +664,15 @@ const ROUND_ORDER = [64, 32, 16, 8, 4, 2];
 const ROUND_LABELS = { 64:'R64', 32:'R32', 16:'S16', 8:'E8', 4:'Final Four', 2:'Championship' };
 let mobileRound = 64;
 
-function isMobile() { return window.innerWidth <= 1024; }
+function isMobile() { return window.innerWidth < 1200; }
+
+// A probability is never shown as certain.
+function fmtPct(p, digits = 0) {
+  if (p == null) return '—';
+  if (p > 0.99) return '>99%';
+  if (p < 0.01) return '<1%';
+  return (p * 100).toFixed(digits) + '%';
+}
 
 // ---------------------------------------------------------------------------
 // API helpers
@@ -813,6 +858,10 @@ function _getScoreDisplayState(scoreRec, fallbackCommenceTime = '') {
   };
 }
 
+function _spreadText(spread) {
+  return spread && / -0(\.0)?$/.test(spread) ? 'Even' : spread;
+}
+
 function _analysisScoreHtml(st, ctx) {
   if (!ctx) return '';
   const projectedScoreA = ctx.projectedScoreA;
@@ -844,39 +893,6 @@ function _refreshOpenAnalysisScore() {
   scoreEl.innerHTML = _analysisScoreHtml(st, _activeAnalysisContext);
 }
 
-function _resolveGameOutcome(gameId, teamA, teamB, fallbackPick) {
-  const expectedRound = _gameRoundOf(gameId);
-  const rawScoreRec = _lookupBracketScore(teamA, teamB);
-  const scoreRec = rawScoreRec && (!expectedRound || !rawScoreRec.round_of || Number(rawScoreRec.round_of) === expectedRound)
-    ? rawScoreRec
-    : null;
-  const state = _getScoreDisplayState(scoreRec);
-  const scoreA = state.showScores ? state.scoreA : null;
-  const scoreB = state.showScores ? state.scoreB : null;
-  const completed = state.completed;
-  const live = state.live;
-  let actualWinner = null;
-  if (completed && scoreA !== scoreB) actualWinner = scoreA > scoreB ? teamA : teamB;
-  return {
-    scoreRec,
-    scoreA,
-    scoreB,
-    completed,
-    live,
-    scheduled: state.scheduled,
-    statusLabel: state.label,
-    actualWinner,
-    // The simulator always advances the model's/chaos's/user's own pick.
-    // actualWinner (from live or historical ESPN scores) is display info and
-    // grading only -- it must NEVER drive advancement, at any round, for any
-    // year. Previously this fell back to actualWinner when a game was
-    // "completed" -- which is every game in a past year -- silently
-    // collapsing the simulator into a replay of history despite the
-    // server already sending the model's own pick correctly.
-    resolvedPick: fallbackPick,
-  };
-}
-
 function _normalizeFfPairs(ffPairs, quadrantOrder) {
   const qo = Array.isArray(quadrantOrder) && quadrantOrder.length === 4 ? quadrantOrder : QUADRANT;
   if (!Array.isArray(ffPairs) || ffPairs.length !== 2) return null;
@@ -890,8 +906,9 @@ function _normalizeFfPairs(ffPairs, quadrantOrder) {
 async function loadBracketScores(year, silent = false) {
   try {
     const data = await apiFetch(`/bracket/${year}/scores`);
+    if (year !== currentYear) return;
     bracketScores = data?.scores || {};
-    if (Object.keys(bracketState).length) recomputeBracket();
+    renderActualBracket();
     _startBracketScoresPoll(year);
   } catch (e) {
     if (!silent) console.warn('Bracket scores unavailable', e);
@@ -900,13 +917,11 @@ async function loadBracketScores(year, silent = false) {
 
 function _startBracketScoresPoll(year) {
   if (_bracketScoresInterval) clearInterval(_bracketScoresInterval);
+  _bracketScoresInterval = null;
   // Nothing to poll once every recorded game is final.
   const games = Object.values(bracketScores);
   if (games.length && games.every(g => g.completed)) return;
-  _bracketScoresInterval = setInterval(async () => {
-    if (!document.getElementById('tab-bracket')?.classList?.contains('active')) return;
-    await loadBracketScores(year, true);
-  }, 90000);
+  _bracketScoresInterval = setInterval(() => loadBracketScores(year, true), 90000);
 }
 
 // ---------------------------------------------------------------------------
@@ -928,17 +943,14 @@ async function init() {
     clearTimeout(coldTimer);
     document.getElementById('cold-banner').classList.remove('show');
     const years = health.available_years || [];
-    currentYear = health.current_year || years[years.length - 1];
+    const shared = _sharedState();
+    currentYear = shared && years.includes(shared.y) ? shared.y : (health.current_year || years[years.length - 1]);
+    DATA_DATES = health.data_dates || {};
 
     const sel = document.getElementById('year-select');
     sel.innerHTML = years.slice().reverse().map(y =>
       `<option value="${y}" ${y === currentYear ? 'selected' : ''}>${y}</option>`
     ).join('');
-
-    const updated = health.data_updated_at
-      ? new Date(health.data_updated_at).toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' })
-      : '—';
-    document.getElementById('meta-updated').textContent = 'Data: ' + updated;
 
     await loadYear(currentYear);
   } catch (e) {
@@ -951,28 +963,109 @@ async function init() {
   }
 }
 
+function _showDataDate(year) {
+  const iso = DATA_DATES[year];
+  let text = '—';
+  if (iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    text = new Date(y, m - 1, d).toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' });
+  }
+  document.getElementById('meta-updated').textContent = 'Data: ' + text;
+}
+
+// Drop everything from the previous year before the new one arrives.
+function _clearYear(year) {
+  lockedPicks = {}; simPicks = {}; bracketScores = {}; bracketState = {};
+  PICKS = []; PICKS_BY_GAME_ID = {}; MODEL_DATA = null; MODEL_WINNERS = {}; ACTUAL_DATA = null;
+  REAL = { winners: {}, losers: new Set() };
+  CHANGED = new Set();
+  if (_bracketScoresInterval) clearInterval(_bracketScoresInterval);
+  for (const k in _analyzeCache) delete _analyzeCache[k];
+  closeAnalysis();
+  const loading = `<div style="padding:24px;color:var(--muted)">Loading ${year}...</div>`;
+  for (const id of ['bracket-wrap', 'actual-bracket-wrap', 'mobile-bracket-body', 'actual-mobile-bracket-body']) {
+    document.getElementById(id).innerHTML = loading;
+  }
+  document.getElementById('sim-result').textContent = '';
+  document.getElementById('provenance-summary').style.display = 'none';
+  document.getElementById('champ-name').textContent = '—';
+  document.getElementById('actual-year-label').textContent = year;
+  _showDataDate(year);
+}
+
 async function loadYear(year) {
+  const seq = ++_loadSeq;
+  _simSeq++; // a simulation still in flight belongs to the old year
   currentYear = year;
-  lockedPicks = {};
-  simPicks = {};
-  bracketScores = {};
+  _clearYear(year);
+  fetchOdds(year, seq);
   showLoading('Loading ' + year + ' bracket...');
   try {
-    const data = await apiFetch(`/bracket/${year}?upset_aggression=${upsetAggression.toFixed(2)}`);
-    ingestPicks(data.picks.picks, data.picks.champion, data.ff_pairs, data.quadrant_order);
-    buildBracket();
-    buildMobileBracket();
-    applyPicksFromServer();
+    const [data, actual] = await Promise.all([
+      apiFetch(`/bracket/${year}?upset_aggression=0.00`),
+      apiFetch(`/bracket/${year}/actual`).catch(() => null),
+    ]);
+    if (seq !== _loadSeq) return;
+    MODEL_DATA = data;
+    ACTUAL_DATA = actual;
+    REAL = _realResults(actual);
+    MODEL_WINNERS = {};
+    for (const p of data.picks.picks) (MODEL_WINNERS[p.round] ||= new Set()).add(p.pick);
+    showBracketData(data);
     restoreFromHash();  // restore shared bracket state if URL hash present
-
-    // Championship odds in background (non-blocking)
-    fetchOdds(year);
+    renderActual();
+    renderOddsNote();
     loadBracketScores(year, true);
   } catch (e) {
-    showError('Failed to load bracket: ' + e.message);
+    if (seq === _loadSeq) showError('Failed to load bracket: ' + e.message);
   } finally {
-    hideLoading();
+    if (seq === _loadSeq) hideLoading();
   }
+}
+
+function showBracketData(data) {
+  ingestPicks(data.picks.picks, data.picks.champion, data.ff_pairs, data.quadrant_order);
+  buildBracket();
+  buildMobileBracket();
+  applyPicksFromServer();
+}
+
+// ---------------------------------------------------------------------------
+// Grading: a pick is right only if that team really won a game in that round.
+// ---------------------------------------------------------------------------
+function _realResults(actual) {
+  const out = { winners: {}, losers: new Set() };
+  for (const p of actual?.picks?.picks || []) {
+    if (!p.actual_winner) continue;
+    (out.winners[p.round] ||= new Set()).add(p.actual_winner);
+    out.losers.add(p.actual_winner === p.team_a ? p.team_b : p.team_a);
+  }
+  return out;
+}
+
+// true = right, false = wrong, null = not played yet
+function gradePick(gameId, team) {
+  if (!team) return null;
+  const round = _gameRoundOf(gameId);
+  const winners = REAL.winners[round];
+  if (winners?.has(team)) return true;
+  if (REAL.losers.has(team) || winners?.size === round / 2) return false;
+  return null;
+}
+
+function _markHtml(grade) {
+  if (grade === true) return '<span class="mark mark-right" title="Correct">✓</span>';
+  if (grade === false) return '<span class="mark mark-wrong" title="Wrong">✗</span>';
+  return '';
+}
+
+function shownWinners() {
+  return Object.fromEntries(Object.entries(bracketState).map(([gid, st]) => [gid, st.pick || null]));
+}
+
+function _isModelBracket() {
+  return !Object.keys(lockedPicks).length &&
+    (MODEL_DATA?.picks?.picks || []).every(p => bracketState[p.game_id]?.pick === p.pick);
 }
 
 // ---------------------------------------------------------------------------
@@ -980,48 +1073,45 @@ async function loadYear(year) {
 // ---------------------------------------------------------------------------
 let _simSeq = 0;
 async function fetchBracket() {
-  if (!currentYear) return;
+  if (!currentYear || !MODEL_DATA) return;
   const seq = ++_simSeq, year = currentYear;
   showBusy('Simulating...');
-  // Clear analyze cache since we're getting fresh server-side predictions
-  for (const k in _analyzeCache) delete _analyzeCache[k];
   try {
     await waitForApi();
     // Picks can change while the API wakes, so read them only now; a newer
     // click or a year change makes this request obsolete.
     if (seq !== _simSeq || year !== currentYear) return;
-    const hasLocked = Object.keys(lockedPicks).length > 0;
-    let data;
-    if (hasLocked) {
-      data = await apiRequest(`/bracket/${year}/simulate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          upset_aggression: upsetAggression,
-          locked_picks: lockedPicks,
-        }),
-      });
-      if (seq !== _simSeq || year !== currentYear) return;
-      // Preserve locked picks; applyPicksFromServer will merge with simPicks
-      simPicks = {};
-      ingestPicks(data.picks.picks, data.picks.champion, data.ff_pairs, data.quadrant_order);
-      applyPicksFromServer();
-    } else {
-      lockedPicks = {};
-      simPicks = {};
-      data = await apiFetch(`/bracket/${year}?upset_aggression=${upsetAggression.toFixed(2)}&live=true`);
-      if (seq !== _simSeq || year !== currentYear) return;
-      ingestPicks(data.picks.picks, data.picks.champion, data.ff_pairs, data.quadrant_order);
-      applyPicksFromServer();
-    }
+    const data = await apiRequest(`/bracket/${year}/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ upset_aggression: upsetAggression, locked_picks: lockedPicks, sample: true }),
+    });
+    if (seq !== _simSeq || year !== currentYear) return;
+    const before = shownWinners();
+    CHANGED = new Set();
+    renderBracket();  // clear the last highlight so the animation restarts
+    ingestPicks(data.picks.picks, data.picks.champion, data.ff_pairs, data.quadrant_order);
+    applyPicksFromServer();
+    CHANGED = new Set(Object.entries(shownWinners()).filter(([g, t]) => t !== before[g]).map(([g]) => g));
     renderBracket();
-    updateSimButtonLabel();
-    if (currentYear) loadBracketScores(currentYear, true);
+    showSimResult();
+    _syncHash();
   } catch (e) {
     if (seq === _simSeq) showError('Simulation failed: ' + e.message);
   } finally {
     if (seq === _simSeq) hideLoading();
   }
+}
+
+function showSimResult() {
+  const champ = bracketState['FF-2-0']?.pick || '—';
+  const n = CHANGED.size;
+  document.getElementById('sim-result').innerHTML =
+    `New tournament played. Champion: <strong>${escapeHtml(champ)}</strong>. ${n} game${n === 1 ? '' : 's'} changed.`;
+  const el = document.getElementById('champ-display');
+  el.classList.remove('changed');
+  void el.offsetWidth;
+  el.classList.add('changed');
 }
 
 function updateSimButtonLabel() {
@@ -1046,7 +1136,11 @@ function _actualOddsHighlights(data) {
   return { champion, ffTeams };
 }
 
-async function fetchOdds(year) {
+let ODDS_LEADER = null;
+async function fetchOdds(year, seq) {
+  ODDS_LEADER = null;
+  document.getElementById('odds-note').textContent = '';
+  document.getElementById('odds-actual-key').innerHTML = '';
   document.getElementById('odds-table').innerHTML =
     '<tr><td colspan="4" style="color:var(--muted);padding:10px">Loading ' + year + ' odds...</td></tr>';
   document.getElementById('f4-by-region-body').innerHTML =
@@ -1054,21 +1148,37 @@ async function fetchOdds(year) {
   try {
     const [mc, actualData] = await Promise.all([
       apiFetch(`/bracket/${year}/monte-carlo?sims=10000`),
-      ensureActualDataLoaded(year),
+      apiFetch(`/bracket/${year}/actual`).catch(() => null),
     ]);
+    if (seq !== _loadSeq) return;
     const highlights = _actualOddsHighlights(actualData);
     renderOdds(mc.champion_probs, mc.num_simulations, highlights);
     renderF4ByRegion(mc.final_four_by_region || {}, mc.num_simulations, highlights);
+    ODDS_LEADER = Object.entries(mc.champion_probs).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+    renderOddsNote();
     document.getElementById('meta-sims').textContent =
       mc.num_simulations.toLocaleString() + ' Monte Carlo sims';
     document.getElementById('odds-sims').textContent =
       mc.num_simulations.toLocaleString();
   } catch (e) {
+    if (seq !== _loadSeq) return;
     document.getElementById('odds-table').innerHTML =
       '<tr><td colspan="4" style="color:var(--muted)">Odds unavailable</td></tr>';
     document.getElementById('f4-by-region-body').innerHTML =
       '<div style="color:var(--muted);padding:10px">Odds unavailable</div>';
   }
+}
+
+function renderOddsNote() {
+  const champ = MODEL_DATA?.picks?.champion;
+  if (!champ || !ODDS_LEADER) return;
+  const now = champ === ODDS_LEADER
+    ? `For ${currentYear} both are ${champ}.`
+    : `For ${currentYear} the bracket has ${champ}, while ${ODDS_LEADER} leads the odds.`;
+  document.getElementById('odds-note').textContent =
+    'The bracket takes the favorite one game at a time. These odds count how often each team wins the title ' +
+    'across 10,000 simulated tournaments, where upsets change who it has to play, so the two can differ. ' + now +
+    ' Both use end-of-season ratings.';
 }
 
 // ---------------------------------------------------------------------------
@@ -1104,7 +1214,6 @@ function ingestPicks(picks, champion, ffPairs, quadrantOrder) {
     }
   }
 
-  renderProvenanceSummary();
 }
 
 // ---------------------------------------------------------------------------
@@ -1114,36 +1223,29 @@ function ingestPicks(picks, champion, ffPairs, quadrantOrder) {
 function renderProvenanceSummary() {
   const el = document.getElementById('provenance-summary');
   if (!el) return;
-  const graded = PICKS.filter(p => p.actual_winner != null && p.is_correct !== null);
-  if (!graded.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
-
-  const roundOrder = ['Round of 64', 'Round of 32', 'Sweet 16', 'Elite 8', 'Final Four', 'Championship'];
+  const rounds = { 64:'Round of 64', 32:'Round of 32', 16:'Sweet 16', 8:'Elite 8', 4:'Final Four', 2:'Championship' };
   const byRound = {};
-  for (const p of graded) {
-    const r = p.round_name || 'Other';
-    if (!byRound[r]) byRound[r] = { correct: 0, total: 0 };
-    byRound[r].total += 1;
-    if (p.is_correct) byRound[r].correct += 1;
+  let right = 0, graded = 0;
+  for (const [gid, st] of Object.entries(bracketState)) {
+    const grade = gradePick(gid, st.pick);
+    if (grade === null) continue;
+    const r = byRound[_gameRoundOf(gid)] ||= { right: 0, total: 0 };
+    r.total += 1; graded += 1;
+    if (grade) { r.right += 1; right += 1; }
   }
-  const overallCorrect = graded.filter(p => p.is_correct).length;
-  const overallPct = ((overallCorrect / graded.length) * 100).toFixed(1);
-  const ungradedCount = PICKS.length - graded.length;
-
-  const roundChips = roundOrder.filter(r => byRound[r]).map(r => {
-    const { correct, total } = byRound[r];
-    const pct = total ? ((correct / total) * 100).toFixed(0) : '—';
-    return `<span class="prov-chip"><strong>${r}</strong> ${correct}/${total} (${pct}%)</span>`;
-  }).join('');
-
+  if (!graded) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  const chips = ROUND_ORDER.filter(r => byRound[r]).map(r =>
+    `<span class="prov-chip"><strong>${rounds[r]}</strong> ${byRound[r].right}/${byRound[r].total}</span>`
+  ).join('');
   el.style.display = 'block';
   el.innerHTML = `
     <div class="prov-summary">
       <div class="prov-summary-head">
-        <span>Model accuracy vs. actual results</span>
-        <strong>${overallCorrect}/${graded.length} (${overallPct}%)</strong>
+        <span>${_isModelBracket() ? 'Model accuracy' : 'This bracket'} vs. actual results</span>
+        <strong>${right}/${graded} (${fmtPct(right / graded, 1)})</strong>
       </div>
-      <div class="prov-chips">${roundChips}</div>
-      <div class="prov-note">This bracket shows the model's own picks -- ✓/✗ marks grade each pick against the real result where one exists (see the Actual Results tab)${ungradedCount > 0 ? `; ${ungradedCount} game${ungradedCount === 1 ? '' : 's'} have no real result to grade against yet or the model's own bracket has diverged from history by that round` : ''}.</div>
+      <div class="prov-chips">${chips}</div>
+      <div class="prov-note">A pick is correct only if that team really won a game in that round. This is a backtest on end-of-season ratings, which already include these tournament games, so a forecast made beforehand would likely score lower.</div>
     </div>`;
 }
 
@@ -1198,14 +1300,14 @@ function renderOdds(champProbs, numSims, highlights) {
   const entries = Object.entries(champProbs || {}).sort((a, b) => b[1] - a[1]);
   const maxPct = entries[0]?.[1] || 1;
   const rows = entries.slice(0, 20).map(([team, prob], i) => {
-    const pct = (prob * 100).toFixed(1);
+    const pct = fmtPct(prob, 1);
     const barW = Math.round((prob / maxPct) * 100);
     const seed = TEAM_STATS[team]?.seed || '';
     return `<tr>
       <td class="rank">${i + 1}</td>
       <td>${seed ? `<span class="seed-badge">${seed}</span>` : ''}${team}${_actualBadge(team, highlights)}</td>
       <td class="bar-cell"><div class="bar" style="width:${barW}%"></div></td>
-      <td class="pct">${pct}%</td>
+      <td class="pct">${pct}</td>
     </tr>`;
   }).join('');
   document.getElementById('odds-table').innerHTML = rows;
@@ -1226,14 +1328,14 @@ function renderF4ByRegion(byRegion, numSims, highlights) {
       <div style="font-weight:700;font-size:.8rem;color:var(--primary);margin-bottom:6px">${region}</div>
       <table class="odds-table" style="font-size:.75rem">
         ${teams.slice(0, 8).map(([team, prob], i) => {
-          const pct = (prob * 100).toFixed(1);
+          const pct = fmtPct(prob, 1);
           const barW = Math.round((prob / maxPct) * 100);
           const seed = TEAM_STATS[team]?.seed || '';
           return `<tr>
             <td class="rank">${i + 1}</td>
             <td>${seed ? `<span class="seed-badge">${seed}</span>` : ''}${team}${_actualBadge(team, highlights)}</td>
             <td class="bar-cell"><div class="bar" style="width:${barW}%"></div></td>
-            <td class="pct">${pct}%</td>
+            <td class="pct">${pct}</td>
           </tr>`;
         }).join('') || '<tr><td colspan="4" style="color:var(--muted);padding:6px">No data</td></tr>'}
       </table>
@@ -1358,246 +1460,110 @@ function getNextGameId(gameId) {
   return `${region}-${next}-${Math.floor(gi / 2)}`;
 }
 
+function _pickFor(gid, teamA, teamB) {
+  for (const team of [lockedPicks[gid], simPicks[gid]]) {
+    if (team && (team === teamA || team === teamB)) return team;
+  }
+  return null;
+}
+
+function _matchupFor(gid, teamA, teamB, seedA, seedB) {
+  const p = PICKS_BY_GAME_ID[gid];
+  if (p && ((p.team_a === teamA && p.team_b === teamB) || (p.team_a === teamB && p.team_b === teamA))) {
+    return { probA: _probForTeam(p, teamA), margin: p.projected_spread || 0 };
+  }
+  const cached = _analyzeCache[`${teamA}|${teamB}|${gid}`];
+  if (cached) return { probA: cached.probA, margin: cached.margin };
+  return { probA: seedA && seedB ? seedWinProb(seedA, seedB) : 0.5, margin: 0 };
+}
+
 function recomputeBracket() {
   bracketState = {};
 
-  // Seed R64 from BRACKET
+  const put = (gid, teamA, seedA, teamB, seedB) => {
+    bracketState[gid] = {
+      teamA, seedA, teamB, seedB,
+      ..._matchupFor(gid, teamA, teamB, seedA, seedB),
+      pick: _pickFor(gid, teamA, teamB),
+      isLocked: !!lockedPicks[gid],
+    };
+  };
+  const winner = gid => {
+    const st = bracketState[gid];
+    if (!st?.pick) return [null, null];
+    return [st.pick, st.pick === st.teamA ? st.seedA : st.seedB];
+  };
+
   for (const region of QUADRANT) {
     const teams = BRACKET[region] || [];
     for (let gi = 0; gi < 8; gi++) {
       const tA = teams[gi * 2], tB = teams[gi * 2 + 1];
-      if (!tA || !tB) continue;
-      const gid = `${region}-64-${gi}`;
-      const p = PICKS_BY_GAME_ID[gid];
-      const suggestedPick = lockedPicks[gid] || simPicks[gid] || null;
-      const outcome = _resolveGameOutcome(gid, tA.team, tB.team, suggestedPick);
-      bracketState[gid] = {
-        teamA: tA.team, seedA: tA.seed,
-        teamB: tB.team, seedB: tB.seed,
-        probA: _probForTeam(p, tA.team),
-        margin: p?.projected_spread || 0,
-        pick: outcome.resolvedPick,
-        modelPick: suggestedPick,
-        isLocked: !!lockedPicks[gid],
-        completed: outcome.completed,
-        live: outcome.live,
-        statusLabel: outcome.statusLabel,
-        actualWinner: outcome.actualWinner,
-        scoreA: outcome.scoreA,
-        scoreB: outcome.scoreB,
-        // Server-side provenance (distinct from the user-manual-lock
-        // fields above): was this pick locked to a real historical
-        // result, and what did the model itself say independent of that?
-        gradedWinner: p?.actual_winner || null,
-        pickIsCorrect: p?.is_correct ?? null,
-        trueModelPick: p?.model_pick || null,
-      };
+      if (tA && tB) put(`${region}-64-${gi}`, tA.team, tA.seed, tB.team, tB.seed);
     }
   }
-
-  // Propagate through rounds
-  const roundSeq = [
-    ...QUADRANT.map(r => ({ type:'region', region:r, roundOf:32 })),
-    ...QUADRANT.map(r => ({ type:'region', region:r, roundOf:16 })),
-    ...QUADRANT.map(r => ({ type:'region', region:r, roundOf:8 })),
-    { type:'ff', roundOf:4 },
-    { type:'ff', roundOf:2 },
-  ];
-
-  for (const step of roundSeq) {
-    if (step.type === 'region') {
-      const { region, roundOf } = step;
-      const numGames = { 32:4, 16:2, 8:1 }[roundOf];
-      for (let gi = 0; gi < numGames; gi++) {
+  for (const roundOf of [32, 16, 8]) {
+    for (const region of QUADRANT) {
+      for (let gi = 0; gi < roundOf / 2 / 4; gi++) {
         const gid = `${region}-${roundOf}-${gi}`;
-        const srcA = `${region}-${roundOf * 2}-${gi * 2}`;
-        const srcB = `${region}-${roundOf * 2}-${gi * 2 + 1}`;
-        const stA = bracketState[srcA], stB = bracketState[srcB];
-        const teamA = stA?.pick || null, teamB = stB?.pick || null;
-        const seedA = teamA ? (stA?.pick === stA?.teamA ? stA?.seedA : stA?.seedB) : null;
-        const seedB = teamB ? (stB?.pick === stB?.teamA ? stB?.seedA : stB?.seedB) : null;
-        const p = PICKS_BY_GAME_ID[gid];
-        const probA = p && teamA ? _probForTeam(p, teamA)
-          : (seedA && seedB ? seedWinProb(seedA, seedB) : 0.5);
-        const suggestedPick = lockedPicks[gid] || simPicks[gid] || null;
-        const outcome = _resolveGameOutcome(gid, teamA, teamB, suggestedPick);
-        bracketState[gid] = {
-          teamA, seedA, teamB, seedB, probA,
-          margin: p?.projected_spread || (seedA && seedB ? Math.abs(seedB - seedA) : 0),
-          pick: outcome.resolvedPick,
-          modelPick: suggestedPick,
-          isLocked: !!lockedPicks[gid],
-          completed: outcome.completed,
-          live: outcome.live,
-          statusLabel: outcome.statusLabel,
-          actualWinner: outcome.actualWinner,
-          scoreA: outcome.scoreA,
-          scoreB: outcome.scoreB,
-          gradedWinner: p?.actual_winner || null,
-          pickIsCorrect: p?.is_correct ?? null,
-          trueModelPick: p?.model_pick || null,
-        };
-      }
-    } else if (step.type === 'ff') {
-      const { roundOf } = step;
-      if (roundOf === 4) {
-        for (let gi = 0; gi < 2; gi++) {
-          const gid = `FF-4-${gi}`;
-          const q0 = FF_PAIRS[gi][0];
-          const q1 = FF_PAIRS[gi][1];
-          const stA = bracketState[`${q0}-8-0`], stB = bracketState[`${q1}-8-0`];
-          const teamA = stA?.pick || null, teamB = stB?.pick || null;
-          const seedA = teamA ? (stA?.pick === stA?.teamA ? stA?.seedA : stA?.seedB) : null;
-          const seedB = teamB ? (stB?.pick === stB?.teamA ? stB?.seedA : stB?.seedB) : null;
-          const p = PICKS_BY_GAME_ID[gid];
-          const probA = p && teamA ? _probForTeam(p, teamA)
-            : (seedA && seedB ? seedWinProb(seedA, seedB) : 0.5);
-          const suggestedPick = lockedPicks[gid] || simPicks[gid] || null;
-          const outcome = _resolveGameOutcome(gid, teamA, teamB, suggestedPick);
-          bracketState[gid] = {
-            teamA, seedA, teamB, seedB, probA,
-            margin: p?.projected_spread || 0,
-            pick: outcome.resolvedPick,
-            modelPick: suggestedPick,
-            isLocked: !!lockedPicks[gid],
-            completed: outcome.completed,
-            live: outcome.live,
-            statusLabel: outcome.statusLabel,
-            actualWinner: outcome.actualWinner,
-            scoreA: outcome.scoreA,
-            scoreB: outcome.scoreB,
-            gradedWinner: p?.actual_winner || null,
-            pickIsCorrect: p?.is_correct ?? null,
-            trueModelPick: p?.model_pick || null,
-          };
-        }
-      } else if (roundOf === 2) {
-        const stA = bracketState['FF-4-0'], stB = bracketState['FF-4-1'];
-        const teamA = stA?.pick || null, teamB = stB?.pick || null;
-        const seedA = teamA ? (stA?.pick === stA?.teamA ? stA?.seedA : stA?.seedB) : null;
-        const seedB = teamB ? (stB?.pick === stB?.teamA ? stB?.seedA : stB?.seedB) : null;
-        const p = PICKS_BY_GAME_ID['FF-2-0'];
-        const probA = p && teamA ? _probForTeam(p, teamA)
-          : (seedA && seedB ? seedWinProb(seedA, seedB) : 0.5);
-        const suggestedPick = lockedPicks['FF-2-0'] || simPicks['FF-2-0'] || null;
-        const outcome = _resolveGameOutcome('FF-2-0', teamA, teamB, suggestedPick);
-        bracketState['FF-2-0'] = {
-          teamA, seedA, teamB, seedB, probA,
-          margin: p?.projected_spread || 0,
-          pick: outcome.resolvedPick,
-          modelPick: suggestedPick,
-          isLocked: !!lockedPicks['FF-2-0'],
-          completed: outcome.completed,
-          live: outcome.live,
-          statusLabel: outcome.statusLabel,
-          actualWinner: outcome.actualWinner,
-          scoreA: outcome.scoreA,
-          scoreB: outcome.scoreB,
-          gradedWinner: p?.actual_winner || null,
-          pickIsCorrect: p?.is_correct ?? null,
-          trueModelPick: p?.model_pick || null,
-        };
+        const [a, b] = getSourceGameIds(gid);
+        put(gid, ...winner(a), ...winner(b));
       }
     }
+  }
+  for (const gid of ['FF-4-0', 'FF-4-1', 'FF-2-0']) {
+    const [a, b] = getSourceGameIds(gid);
+    put(gid, ...winner(a), ...winner(b));
   }
   renderBracket();
+  enrichNovelMatchups(); // fetch real predictions for matchups the model did not have
+}
+
+function getSourceGameIds(gameId) {
+  if (gameId === 'FF-2-0') return ['FF-4-0', 'FF-4-1'];
+  if (gameId.startsWith('FF-4-')) return FF_PAIRS[Number(gameId.slice(5))].map(r => `${r}-8-0`);
+  const [region, round, gi] = gameId.split('-');
+  if (Number(round) === 64) return [];
+  return [0, 1].map(i => `${region}-${Number(round) * 2}-${Number(gi) * 2 + i}`);
 }
 
 // ---------------------------------------------------------------------------
 // DOM rendering
 // ---------------------------------------------------------------------------
 function renderBracket() {
-  document.querySelectorAll('.game').forEach(el => {
+  document.querySelectorAll('#bracket-wrap .game').forEach(el => {
     const gid = el.dataset.gameId;
     const st = bracketState[gid];
     const slots = el.querySelectorAll('.team-slot');
     const infoBtn = el.querySelector('.info-btn');
-    const statusEl = el.querySelector('.game-status');
-    if (st && (st.teamA || st.teamB)) {
-      const teams = [{ name: st.teamA, seed: st.seedA }, { name: st.teamB, seed: st.seedB }];
-      slots.forEach((slot, idx) => {
-        const t = teams[idx];
-        if (t.name) {
-          slot.dataset.team = t.name; slot.dataset.seed = t.seed || '';
-          slot.querySelector('.sd').textContent = t.seed || '';
-          slot.querySelector('.tm').textContent = t.name;
-          // No real-life score here: this is the simulator, the two teams
-          // shown often never actually played each other (the model/user's
-          // own pick advances, not the real winner), so a real score would
-          // contradict the highlighted pick. Real scores only belong in the
-          // Actual Results tab.
-          slot.querySelector('.sc').textContent = '';
-          slot.classList.remove('empty');
-          slot.classList.toggle('picked', st.pick === t.name);
-          slot.classList.toggle('locked', st.isLocked && st.pick === t.name);
-          slot.onclick = null;
-          const isUpset = st.pick === t.name && st.probA !== null &&
-            ((idx === 0 && st.probA < .5) || (idx === 1 && st.probA >= .5));
-          const seedDiff = Math.abs((st.seedA || 0) - (st.seedB || 0));
-          slot.classList.toggle('upset-pick', isUpset && seedDiff >= 3);
-          // Win-prob pip bar
-          let pip = slot.querySelector('.prob-pip');
-          if (!pip) { pip = document.createElement('div'); pip.className = 'prob-pip'; slot.style.position = 'relative'; slot.appendChild(pip); }
-          const prob = idx === 0 ? st.probA : (1 - st.probA);
-          pip.style.width = prob != null ? (prob * 100).toFixed(0) + '%' : '50%';
-        } else {
-          slot.dataset.team = ''; slot.dataset.seed = '';
-          slot.querySelector('.sd').textContent = '';
-          slot.querySelector('.tm').textContent = '\u2014';
-          slot.querySelector('.sc').textContent = '';
-          slot.classList.add('empty');
-          slot.classList.remove('picked', 'locked', 'upset-pick');
-          slot.onclick = null;
-        }
-      });
-      if (infoBtn) infoBtn.style.display = (st.teamA && st.teamB) ? 'flex' : 'none';
-      if (statusEl) {
-        // "Final"/"LIVE" real-game status used to take priority here and
-        // silently suppressed the ✓/✗ grading badge on every game with a
-        // real score (e.g. every Round of 64 game, always a real matchup).
-        // The simulator shows real-result info only as the grading badge --
-        // never a live/final status tied to the two teams currently shown,
-        // which often didn't actually play each other.
-        if (st.gradedWinner) {
-          // st.pick is always the model's own choice here (the simulator never
-          // lets a real result override advancement) -- this badge only grades
-          // that choice against the real outcome, never changes what's shown
-          // advancing.
-          const wrong = st.pickIsCorrect === false;
-          statusEl.textContent = wrong ? '✗ vs actual' : '✓ vs actual';
-          statusEl.className = 'game-status provenance ' + (wrong ? 'provenance-wrong' : 'provenance-actual');
-          statusEl.title = wrong
-            ? `Actual winner was ${st.gradedWinner}`
-            : 'Model’s pick matches the actual result';
-        } else {
-          statusEl.textContent = '';
-          statusEl.className = 'game-status';
-          statusEl.removeAttribute('title');
-        }
-      }
-    } else {
-      slots.forEach(slot => {
-        slot.dataset.team = ''; slot.dataset.seed = '';
-        slot.querySelector('.sd').textContent = '';
-        slot.querySelector('.tm').textContent = '\u2014';
-        slot.querySelector('.sc').textContent = '';
-        slot.classList.add('empty');
-        slot.classList.remove('picked', 'locked', 'upset-pick');
-        slot.onclick = null;
-      });
-      if (infoBtn) infoBtn.style.display = 'none';
-      if (statusEl) {
-        statusEl.textContent = '';
-        statusEl.className = 'game-status';
-        statusEl.removeAttribute('title');
-      }
-    }
+    const teams = [{ name: st?.teamA, seed: st?.seedA }, { name: st?.teamB, seed: st?.seedB }];
+    slots.forEach((slot, idx) => {
+      const t = teams[idx];
+      const picked = !!t.name && st.pick === t.name;
+      slot.querySelector('.mark')?.remove();
+      slot.dataset.team = t.name || ''; slot.dataset.seed = t.seed || '';
+      slot.querySelector('.sd').textContent = t.seed || '';
+      slot.querySelector('.tm').textContent = t.name || '\u2014';
+      slot.title = t.name || '';
+      // No real-life score here: the two teams shown often never played each
+      // other. Real scores only belong in the Actual Results tab.
+      slot.querySelector('.sc').textContent = '';
+      slot.classList.toggle('empty', !t.name);
+      slot.classList.toggle('picked', picked);
+      slot.classList.toggle('locked', picked && st.isLocked);
+      if (picked) slot.querySelector('.sc').insertAdjacentHTML('beforebegin', _markHtml(gradePick(gid, t.name)));
+      let pip = slot.querySelector('.prob-pip');
+      if (!pip) { pip = document.createElement('div'); pip.className = 'prob-pip'; slot.style.position = 'relative'; slot.appendChild(pip); }
+      const prob = !t.name || st.probA == null ? 0 : (idx === 0 ? st.probA : 1 - st.probA);
+      pip.style.width = (prob * 100).toFixed(0) + '%';
+    });
+    if (infoBtn) infoBtn.style.display = (st?.teamA && st?.teamB) ? 'flex' : 'none';
+    el.classList.toggle('changed', CHANGED.has(gid));
   });
-  const cs = bracketState['FF-2-0'];
-  const cn = cs?.pick || '\u2014';
+  const cn = bracketState['FF-2-0']?.pick || '\u2014';
   document.getElementById('champ-name').textContent = cn;
   const b = document.getElementById('champ-banner-name');
   if (b) b.textContent = cn;
+  renderProvenanceSummary();
   // Keep mobile bracket in sync
   renderMobileBracket();
   updateSimButtonLabel();
@@ -1626,20 +1592,29 @@ function handleGameClick(e, gameId) {
 
 function togglePick(gameId, teamName) {
   if (!teamName) return;
-  const currentPick = lockedPicks[gameId] || simPicks[gameId] || null;
+  const currentPick = bracketState[gameId]?.pick || null;
+  CHANGED = new Set();
+  document.getElementById('sim-result').textContent = '';
   if (currentPick === teamName) {
     delete lockedPicks[gameId]; delete simPicks[gameId];
     clearDownstream(gameId, teamName);
-  } else if (currentPick && currentPick !== teamName) {
-    const oldWinner = currentPick;
-    delete simPicks[gameId]; lockedPicks[gameId] = teamName;
-    clearDownstream(gameId, oldWinner);
   } else {
-    lockedPicks[gameId] = teamName;
+    delete simPicks[gameId]; lockedPicks[gameId] = teamName;
+    if (currentPick) clearDownstream(gameId, currentPick);
+    _lockPath(gameId, teamName);
   }
   recomputeBracket();
-  enrichNovelMatchups(); // async: fetch real predictions for novel matchups
   _syncHash();
+}
+
+// A team locked into a later round has to win its way there, or the next
+// simulation would drop it.
+function _lockPath(gameId, teamName) {
+  for (const source of getSourceGameIds(gameId)) {
+    if (bracketState[source]?.pick !== teamName) continue;
+    lockedPicks[source] = teamName;
+    _lockPath(source, teamName);
+  }
 }
 
 function clearDownstream(gameId, oldWinner) {
@@ -1655,35 +1630,18 @@ function clearDownstream(gameId, oldWinner) {
   }
 }
 
-async function resetPicks() {
-  lockedPicks = {}; simPicks = {};
-  _syncHash(); // otherwise a shared-link hash would restore the old locks
-  if (!currentYear) { recomputeBracket(); return; }
-  // At 0% chaos the unlocked model bracket is the precomputed one: no API needed.
-  if (STATIC_SITE && upsetAggression === 0) { _simSeq++; await loadYear(currentYear); updateSimButtonLabel(); return; }
-  const seq = ++_simSeq, year = currentYear;
-  showBusy('Resetting...');
-  for (const k in _analyzeCache) delete _analyzeCache[k];
-  try {
-    // Re-fetch clean model picks live -- clearing lockedPicks/simPicks alone isn't
-    // enough, since PICKS may still hold a previous /simulate response baked with
-    // the locks we're now discarding. Reset must go back to the server's own
-    // unlocked picks at the current chaos level, not just clear override maps.
-    const data = await apiFetch(`/bracket/${year}?upset_aggression=${upsetAggression.toFixed(2)}&live=true`);
-    if (seq !== _simSeq || year !== currentYear) return;
-    ingestPicks(data.picks.picks, data.picks.champion, data.ff_pairs, data.quadrant_order);
-    applyPicksFromServer();
-    renderBracket();
-    updateSimButtonLabel();
-    loadBracketScores(currentYear, true);
-  } catch (e) {
-    if (seq === _simSeq) showError('Reset failed: ' + e.message);
-  } finally {
-    if (seq === _simSeq) hideLoading();
-  }
+// Back to the model's own picks, whatever the chaos slider says.
+function resetPicks() {
+  _simSeq++;
+  lockedPicks = {}; simPicks = {}; CHANGED = new Set();
+  document.getElementById('sim-result').textContent = '';
+  history.replaceState(null, '', location.pathname + location.search);
+  hideLoading();
+  if (MODEL_DATA) showBracketData(MODEL_DATA);
 }
 
 function onYearChange(year) {
+  history.replaceState(null, '', location.pathname + location.search);
   loadYear(parseInt(year));
 }
 
@@ -1692,8 +1650,7 @@ function onUpsetChange(val) {
   document.getElementById('upset-val').textContent = val + '%';
   const labels = ['All Chalk', 'Slight Chaos', 'Moderate Chaos', 'Heavy Chaos', 'Maximum Chaos'];
   document.getElementById('upset-label').textContent = labels[Math.min(4, Math.floor(val / 25))];
-  if (_simTimer) clearTimeout(_simTimer);
-  _simTimer = setTimeout(() => fetchBracket(), 500);
+  document.getElementById('upset-slider').setAttribute('aria-valuenow', val);
 }
 
 // ---------------------------------------------------------------------------
@@ -1713,7 +1670,7 @@ function buildBracket() {
 
 function buildRegionHTML(region, flipped, opts = {}) {
   const { idPrefix = '', readOnly = false } = opts;
-  const teams = BRACKET[region] || [];
+  const teams = (!readOnly && BRACKET[region]) || [];
   const rounds = ['R64', 'R32', 'S16', 'E8'], gamesPerRound = [8, 4, 2, 1];
   let html = `<div class="region-bracket ${flipped ? 'flipped' : ''}">`;
   html += `<div class="region-label">${region}</div><div class="rounds">`;
@@ -1748,10 +1705,10 @@ function buildRegionHTML(region, flipped, opts = {}) {
 }
 
 function buildFinalFourHTML(opts = {}) {
-  const { idPrefix = '', readOnly = false } = opts;
+  const { idPrefix = '', readOnly = false, ffPairs = FF_PAIRS } = opts;
   let html = '<div class="ff-center"><div class="ff-label">Final Four</div>';
   ['FF-4-0', 'FF-4-1'].forEach((gid, idx) => {
-    const ffLabel = Array.isArray(FF_PAIRS[idx]) ? `${FF_PAIRS[idx][0]} vs ${FF_PAIRS[idx][1]}` : 'Semifinal';
+    const ffLabel = Array.isArray(ffPairs?.[idx]) ? `${ffPairs[idx][0]} vs ${ffPairs[idx][1]}` : 'Semifinal';
     const clickAttr = readOnly ? '' : ` onclick="handleGameClick(event,'${gid}')"`;
     html += `<div class="ff-game-label">${ffLabel}</div>`;
     html += `<div class="game${readOnly ? ' readonly' : ''}" data-game-id="${idPrefix}${gid}"${clickAttr}>`;
@@ -1825,8 +1782,8 @@ async function showAnalysis(gameId) {
   const rawPA = orig?.win_prob_a != null ? orig.win_prob_a : (st.probA != null ? st.probA : 0.5);
   const pA = flipped ? (1 - rawPA) : rawPA;  // when flipped, win_prob_a is for team_b (our right)
   const pB = 1 - pA;
-  const probA = (pA * 100).toFixed(0);
-  const probB = (pB * 100).toFixed(0);
+  const probA = fmtPct(pA);
+  const probB = fmtPct(pB);
   const p = Math.max(pA, pB);
   const favA = pA >= pB;
   const conf = p >= .9 ? 'lock' : p >= .75 ? 'strong' : p >= .6 ? 'lean' : 'tossup';
@@ -1834,10 +1791,10 @@ async function showAnalysis(gameId) {
 
   const roundMap = { '64': 'Round of 64', '32': 'Round of 32', '16': 'Sweet 16',
     '8': 'Elite Eight', '4': 'Final Four', '2': 'Championship' };
-  const roundNum = gameId.replace(/^FF-/, '').split('-')[1] || '';
-  const roundLabel = gameId.startsWith('FF')
-    ? (roundNum === '2' ? 'Championship' : 'Final Four')
-    : (roundMap[roundNum] || 'Tournament');
+  const roundLabel = roundMap[_gameRoundOf(gameId)] || 'Tournament';
+  // Blue is the pick, gray the other team.
+  content.style.setProperty('--ca', favA ? 'var(--primary)' : 'var(--muted)');
+  content.style.setProperty('--cb', favA ? 'var(--muted)' : 'var(--primary)');
 
   const sA = orig?.stats_a || {};
   const sB = orig?.stats_b || {};
@@ -1885,15 +1842,19 @@ async function showAnalysis(gameId) {
   function _marginRow(label, val, teamA, teamB) {
     if (Math.abs(val) < 0.05) return '';
     const team = val > 0 ? teamA : teamB;
-    const color = val > 0 ? 'var(--green)' : 'var(--red)';
+    const color = val > 0 ? 'var(--ca)' : 'var(--cb)';
     return `<div class="margin-row">
       <span class="margin-label">${label}</span>
       <span class="margin-val" style="color:${color}">${val > 0 ? '+' : ''}${val.toFixed(1)} ${team}</span>
     </div>`;
   }
 
+  const NA = 'Not available for this year';
   function sigBar(vA, vB, label, dA, dB, higher = true) {
-    if (vA == null || vB == null) return '';
+    if (vA == null || vB == null) {
+      const text = vA == null && vB == null ? NA : `${dA ?? NA} vs ${dB ?? NA}`;
+      return `<div class="signal-row"><span class="signal-label">${label}</span><span class="na-text">${text}</span></div>`;
+    }
     const offset = higher ? Math.min(vA, vB, 0) * -1 + 0.01 : 0;
     const nA = higher ? vA + offset : (1 / (vA + 0.001));
     const nB = higher ? vB + offset : (1 / (vB + 0.001));
@@ -1905,8 +1866,8 @@ async function showAnalysis(gameId) {
       <span class="signal-label">${label}</span>
       <div style="flex:1">
         <div class="signal-bars">
-          <div class="signal-bar-a" style="width:${pA2}%;background:var(--green)"></div>
-          <div class="signal-bar-b" style="width:${pB2}%;background:var(--red)"></div>
+          <div class="signal-bar-a" style="width:${pA2}%;background:var(--ca)"></div>
+          <div class="signal-bar-b" style="width:${pB2}%;background:var(--cb)"></div>
         </div>
         <div class="signal-vals">
           <span class="signal-val-a${aL?' lead':''}">${dA}</span>
@@ -1915,14 +1876,34 @@ async function showAnalysis(gameId) {
       </div></div>`;
   }
 
-  function tile(label, vA, vB, dA, dB, higher = true) {
-    if (vA == null || vB == null || dA == null || dB == null) return '';
-    const aW = higher ? vA > vB : vA < vB;
-    const bW = higher ? vB > vA : vB < vA;
+  // One stat for both teams. A missing value is said to be missing, never drawn as zero.
+  function bar(key, label, fmt, higher = true, shift = 0) {
+    const vA = statsA[key], vB = statsB[key];
+    return sigBar(vA == null ? null : vA + shift, vB == null ? null : vB + shift, label,
+      vA == null ? null : fmt(vA), vB == null ? null : fmt(vB), higher);
+  }
+
+  function section(title, keys, rows) {
+    const any = keys.some(k => statsA[k] != null || statsB[k] != null);
+    return `<div class="ap-section">
+      <div class="ap-section-title">${title}</div>
+      ${any ? `<div style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--muted);margin-bottom:6px">
+        <span style="color:var(--ca);font-weight:700">${st.teamA}</span>
+        <span style="color:var(--cb);font-weight:700">${st.teamB}</span>
+      </div>${rows()}` : `<div class="na-text">${NA}</div>`}
+    </div>`;
+  }
+
+  function tile(label, key, fmt, higher = true) {
+    const vA = statsA[key], vB = statsB[key];
+    if (vA == null && vB == null) {
+      return `<div class="stat-tile"><div class="st-label" style="text-transform:none">${label}</div><div class="na-text">${NA}</div></div>`;
+    }
+    const lead = vA != null && vB != null && (higher ? vA > vB : vA < vB);
     return `<div class="stat-tile">
-      <div class="st-label">${label}</div>
-      <div class="st-value" style="${aW?'color:var(--green)':bW?'color:var(--red)':''}">${dA}</div>
-      <div class="st-sub">vs ${dB}</div>
+      <div class="st-label" style="text-transform:none">${label}</div>
+      <div class="st-value" style="${lead ? 'color:var(--ca)' : ''}">${vA == null ? NA : fmt(vA, statsA)}</div>
+      <div class="st-sub">vs ${vB == null ? NA : fmt(vB, statsB)}</div>
     </div>`;
   }
 
@@ -1952,140 +1933,66 @@ async function showAnalysis(gameId) {
       </div>
     </div>` : '';
 
-  // ── Scoring / efficiency overview ──────────────────────────────────────────
-  const adjOA = statsA.adj_o || 0, adjDA = statsA.adj_d || 0;
-  const adjOB = statsB.adj_o || 0, adjDB = statsB.adj_d || 0;
-  const netA = adjOA - adjDA, netB = adjOB - adjDB;
-  const tempoA = statsA.adj_tempo, tempoB = statsB.adj_tempo;
+  // ── Ratings ────────────────────────────────────────────────────────────────
+  const netBar = (o, d, label) => {
+    const value = x => x[o] == null || x[d] == null ? null : x[o] - x[d];
+    const vA = value(statsA), vB = value(statsB);
+    return sigBar(vA == null ? null : vA + 20, vB == null ? null : vB + 20, label,
+      vA == null ? null : fmtPM(vA), vB == null ? null : fmtPM(vB));
+  };
+  const num1 = v => v.toFixed(1), num2 = v => v.toFixed(2), num3 = v => v.toFixed(3);
 
-  // EvanMiya ratings
-  const emOA = statsA.em_adj_o, emOB = statsB.em_adj_o;
-  const emDA = statsA.em_adj_d, emDB = statsB.em_adj_d;
-  const emNetA = (emOA && emDA) ? emOA - emDA : null;
-  const emNetB = (emOB && emDB) ? emOB - emDB : null;
-  const oppAdjA = statsA.em_opponent_adjust, oppAdjB = statsB.em_opponent_adjust;
+  const seedOnly = [[st.teamA, statsA], [st.teamB, statsB]].filter(([, x]) => x.placeholder_ratings).map(([n]) => n);
+  const effSection = (seedOnly.length ? `<div class="ap-dampen-note" style="margin-bottom:10px">Team ratings for ${seedOnly.join(' and ')} are not available for this year. The model used typical values for that seed.</div>` : '') +
+    section('Team Ratings (Torvik)', ['adj_o', 'adj_d', 'raw_tempo', 'barthag', 'sos'], () =>
+      netBar('adj_o', 'adj_d', 'Net Eff') +
+      bar('adj_o', 'Adj. Offense', num1) + bar('adj_d', 'Adj. Defense', num1, false) +
+      bar('raw_tempo', 'Tempo', num1) + bar('barthag', 'Barthag', num3) + bar('sos', 'SOS', num3) +
+      bar('elite_sos', 'Elite SOS', num3) + bar('wab', 'WAB', num1, true, 10) +
+      (statsA.raw_tempo != null && statsA.adj_tempo == null
+        ? '<div class="na-text" style="margin-top:6px">Tempo is shown for reference. For this year the model does not use it: it assumes the same pace for every team.</div>' : ''));
 
-  const effSection = adjOA > 0 ? `
-    <div class="ap-section">
-      <div class="ap-section-title">Team Ratings <span style="font-weight:400;font-size:.7rem;color:var(--muted)">(Torvik)</span></div>
-      <div style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--muted);margin-bottom:6px">
-        <span style="color:var(--green);font-weight:700">${st.teamA}</span>
-        <span style="color:var(--red);font-weight:700">${st.teamB}</span>
-      </div>
-      ${sigBar(netA + 20, netB + 20, 'Net Eff', fmtPM(netA), fmtPM(netB))}
-      ${sigBar(adjOA, adjOB, 'Adj. Offense', fmt1(adjOA), fmt1(adjOB))}
-      ${sigBar(adjDA, adjDB, 'Adj. Defense', fmt1(adjDA), fmt1(adjDB), false)}
-      ${tempoA && tempoB ? sigBar(tempoA, tempoB, 'Pace (poss/40)', fmt1(tempoA), fmt1(tempoB)) : ''}
-      ${statsA.barthag != null ? sigBar(statsA.barthag, statsB.barthag||0, 'Barthag', (statsA.barthag).toFixed(3), (statsB.barthag||0).toFixed(3)) : ''}
-      ${statsA.sos != null ? sigBar(statsA.sos, statsB.sos||0, 'SOS', (statsA.sos).toFixed(3), (statsB.sos||0).toFixed(3)) : ''}
-      ${statsA.elite_sos != null ? sigBar(statsA.elite_sos, statsB.elite_sos||0, 'Elite SOS', (statsA.elite_sos).toFixed(3), (statsB.elite_sos||0).toFixed(3)) : ''}
-      ${statsA.wab != null ? sigBar((statsA.wab||0)+10, (statsB.wab||0)+10, 'WAB', fmt1(statsA.wab), fmt1(statsB.wab||0)) : ''}
-    </div>` : '';
+  const emSection = section('EvanMiya Ratings', ['em_adj_o', 'em_bpr'], () =>
+    netBar('em_adj_o', 'em_adj_d', 'EM Net Eff') +
+    bar('em_adj_o', 'EM Adj. O', num1) + bar('em_adj_d', 'EM Adj. D', num1, false) +
+    bar('em_opponent_adjust', 'Opp. Adjust', num3) + bar('em_bpr', 'Team BPR', num1, true, 5) +
+    bar('em_top5_bpr', 'Top-5 BPR', num1) + bar('em_runs_per_game', 'Runs/Game', num2) +
+    bar('em_runs_conceded', 'Runs Conceded', num2, false) + bar('em_depth_score', 'Depth', num3) +
+    bar('em_star_concentration', 'Star Concentration', num3));
 
-  const emSection = (emOA != null) ? `
-    <div class="ap-section">
-      <div class="ap-section-title">EvanMiya Ratings</div>
-      <div style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--muted);margin-bottom:6px">
-        <span style="color:var(--green);font-weight:700">${st.teamA}</span>
-        <span style="color:var(--red);font-weight:700">${st.teamB}</span>
-      </div>
-      ${emNetA != null ? sigBar(emNetA + 20, emNetB + 20, 'EM Net Eff', fmtPM(emNetA), fmtPM(emNetB)) : ''}
-      ${emOA ? sigBar(emOA, emOB, 'EM Adj. O', fmt1(emOA), fmt1(emOB)) : ''}
-      ${emDA ? sigBar(emDA, emDB, 'EM Adj. D', fmt1(emDA), fmt1(emDB), false) : ''}
-      ${oppAdjA != null ? sigBar(oppAdjA, oppAdjB||0, 'Opp. Adjust', (oppAdjA).toFixed(3), (oppAdjB||0).toFixed(3)) : ''}
-      ${statsA.em_bpr != null ? sigBar((statsA.em_bpr||0)+5, (statsB.em_bpr||0)+5, 'Team BPR', fmt1(statsA.em_bpr), fmt1(statsB.em_bpr||0)) : ''}
-      ${statsA.em_top5_bpr != null ? sigBar(statsA.em_top5_bpr||0, statsB.em_top5_bpr||0, 'Top-5 BPR', fmt1(statsA.em_top5_bpr), fmt1(statsB.em_top5_bpr||0)) : ''}
-      ${statsA.em_runs_per_game != null ? sigBar(statsA.em_runs_per_game||0, statsB.em_runs_per_game||0, 'Runs/Game', (statsA.em_runs_per_game||0).toFixed(2), (statsB.em_runs_per_game||0).toFixed(2)) : ''}
-      ${statsA.em_runs_conceded != null ? sigBar(statsA.em_runs_conceded||0, statsB.em_runs_conceded||0, 'Runs Conceded', (statsA.em_runs_conceded||0).toFixed(2), (statsB.em_runs_conceded||0).toFixed(2), false) : ''}
-      ${statsA.em_depth_score != null ? sigBar(statsA.em_depth_score||0, statsB.em_depth_score||0, 'Depth', (statsA.em_depth_score||0).toFixed(3), (statsB.em_depth_score||0).toFixed(3)) : ''}
-      ${statsA.em_star_concentration != null ? sigBar(statsA.em_star_concentration||0, statsB.em_star_concentration||0, 'Star Concentration', (statsA.em_star_concentration||0).toFixed(3), (statsB.em_star_concentration||0).toFixed(3)) : ''}
-    </div>` : '';
+  const shootingSection = section('Shooting', ['efg_pct', 'three_pt_pct'], () =>
+    bar('efg_pct', 'eFG%', fmtStat.efg_pct) + bar('efg_d', 'Def eFG%', fmtStat.efg_d, false) +
+    bar('three_pt_pct', '3PT%', fmtStat.three_pt_pct) + bar('three_pt_rate', '3PT rate', fmtStat.three_pt_rate) +
+    bar('two_pt_pct', '2PT%', fmtStat.two_pt_pct) + bar('ft_pct', 'FT%', fmtStat.ft_pct) +
+    bar('ft_rate', 'FT rate', fmtStat.ft_rate) + bar('ft_rate_d', 'Opp FT rate', num1, false) +
+    bar('three_pt_rate_d', 'Opp 3PT rate', num1, false) + bar('two_pt_pct_d', 'Opp 2PT%', num1, false));
 
-  // ── Shooting ───────────────────────────────────────────────────────────────
-  const efgA = statsA.efg_pct, efgB = statsB.efg_pct;
-  const efgDA = statsA.efg_d,  efgDB = statsB.efg_d;
-  const tpA  = statsA.three_pt_pct, tpB  = statsB.three_pt_pct;
-  const trA  = statsA.three_pt_rate, trB  = statsB.three_pt_rate;
-  const twA  = statsA.two_pt_pct,  twB  = statsB.two_pt_pct;
-  const ftA  = statsA.ft_pct,  ftB  = statsB.ft_pct;
-  const ftRA = statsA.ft_rate, ftRB = statsB.ft_rate;
-  const shootingSection = (efgA != null || tpA != null) ? `
-    <div class="ap-section">
-      <div class="ap-section-title">Shooting</div>
-      <div style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--muted);margin-bottom:6px">
-        <span style="color:var(--green);font-weight:700">${st.teamA}</span>
-        <span style="color:var(--red);font-weight:700">${st.teamB}</span>
-      </div>
-      ${sigBar(efgA, efgB,   'eFG%',       fmtStat.efg_pct(efgA), fmtStat.efg_pct(efgB))}
-      ${sigBar(efgDA, efgDB, 'Def eFG%',   fmtStat.efg_d(efgDA), fmtStat.efg_d(efgDB), false)}
-      ${sigBar(tpA, tpB,    '3PT%',        fmtStat.three_pt_pct(tpA), fmtStat.three_pt_pct(tpB))}
-      ${sigBar(trA, trB,    '3PT rate',    fmtStat.three_pt_rate(trA), fmtStat.three_pt_rate(trB))}
-      ${sigBar(twA, twB,    '2PT%',        fmtStat.two_pt_pct(twA), fmtStat.two_pt_pct(twB))}
-      ${sigBar(ftA, ftB,    'FT%',         fmtStat.ft_pct(ftA), fmtStat.ft_pct(ftB))}
-      ${sigBar(ftRA, ftRB,  'FT rate',     fmtStat.ft_rate(ftRA), fmtStat.ft_rate(ftRB))}
-      ${statsA.ft_rate_d != null ? sigBar(statsA.ft_rate_d, statsB.ft_rate_d||0, 'Opp FT rate', fmt1(statsA.ft_rate_d), fmt1(statsB.ft_rate_d||0), false) : ''}
-      ${statsA.three_pt_rate_d != null ? sigBar(statsA.three_pt_rate_d||0, statsB.three_pt_rate_d||0, 'Opp 3PT rate', fmt1(statsA.three_pt_rate_d), fmt1(statsB.three_pt_rate_d||0), false) : ''}
-      ${statsA.two_pt_pct_d != null ? sigBar(statsA.two_pt_pct_d||0, statsB.two_pt_pct_d||0, 'Opp 2PT%', fmt1(statsA.two_pt_pct_d), fmt1(statsB.two_pt_pct_d||0), false) : ''}
-    </div>` : '';
+  const rebSection = section('Rebounding & Defense', ['orb_rate', 'blk_rate'], () =>
+    bar('orb_rate', 'Off Reb%', fmtStat.orb_rate) + bar('opp_orb_rate', 'Opp OReb%', fmtStat.opp_orb_rate, false) +
+    bar('blk_rate', 'Block rate', fmtStat.blk_rate) + bar('to_rate', 'TO rate', fmtStat.to_rate, false) +
+    bar('to_rate_d', 'Force TOs', fmtStat.to_rate_d) + bar('ast_rate', 'Assist rate', fmtStat.ast_rate) +
+    bar('opp_ast_rate', 'Opp Ast rate', num1, false));
 
-  // ── Rebounding & ball control ──────────────────────────────────────────────
-  const orbA = statsA.orb_rate, orbB = statsB.orb_rate;
-  const dopA = statsA.opp_orb_rate, dopB = statsB.opp_orb_rate;
-  const toA  = statsA.to_rate, toB  = statsB.to_rate;
-  const todA = statsA.to_rate_d, todB = statsB.to_rate_d;
-  const blkA = statsA.blk_rate, blkB = statsB.blk_rate;
-  const astA = statsA.ast_rate, astB = statsB.ast_rate;
-  const rebSection = (orbA != null || blkA != null) ? `
-    <div class="ap-section">
-      <div class="ap-section-title">Rebounding & Defense</div>
-      <div style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--muted);margin-bottom:6px">
-        <span style="color:var(--green);font-weight:700">${st.teamA}</span>
-        <span style="color:var(--red);font-weight:700">${st.teamB}</span>
-      </div>
-      ${sigBar(orbA, orbB, 'Off Reb%',  fmtStat.orb_rate(orbA), fmtStat.orb_rate(orbB))}
-      ${sigBar(dopA, dopB, 'Opp OReb%', fmtStat.opp_orb_rate(dopA), fmtStat.opp_orb_rate(dopB), false)}
-      ${sigBar(blkA, blkB, 'Block rate', fmtStat.blk_rate(blkA), fmtStat.blk_rate(blkB))}
-      ${sigBar(toA, toB,   'TO rate',    fmtStat.to_rate(toA), fmtStat.to_rate(toB), false)}
-      ${sigBar(todA, todB, 'Force TOs',  fmtStat.to_rate_d(todA), fmtStat.to_rate_d(todB))}
-      ${sigBar(astA, astB, 'Assist rate', fmtStat.ast_rate(astA), fmtStat.ast_rate(astB))}
-      ${statsA.opp_ast_rate != null ? sigBar(statsA.opp_ast_rate||0, statsB.opp_ast_rate||0, 'Opp Ast rate', fmt1(statsA.opp_ast_rate), fmt1(statsB.opp_ast_rate||0), false) : ''}
-    </div>` : '';
-
-  // ── Scoring output tiles ───────────────────────────────────────────────────
-  const ppgA = statsA.ppg, ppgB = statsB.ppg;
-  const oapA = statsA.opp_ppg, oapB = statsB.opp_ppg;
-  const scoringSection = (ppgA != null) ? `
-    <div class="ap-section">
-      <div class="ap-section-title">Scoring Output</div>
-      <div style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--muted);margin-bottom:6px">
-        <span style="color:var(--green);font-weight:700">${st.teamA}</span>
-        <span style="color:var(--red);font-weight:700">${st.teamB}</span>
-      </div>
-      ${sigBar(ppgA||0, ppgB||0, 'PPG', fmt1(ppgA), fmt1(ppgB))}
-      ${sigBar(oapA||0, oapB||0, 'Opp PPG', fmt1(oapA), fmt1(oapB), false)}
-      ${statsA.ppp_off != null ? sigBar(statsA.ppp_off||0, statsB.ppp_off||0, 'PPP Offense', (statsA.ppp_off||0).toFixed(3), (statsB.ppp_off||0).toFixed(3)) : ''}
-      ${statsA.ppp_def != null ? sigBar(statsA.ppp_def||0, statsB.ppp_def||0, 'PPP Defense', (statsA.ppp_def||0).toFixed(3), (statsB.ppp_def||0).toFixed(3), false) : ''}
-      ${statsA.qual_o != null ? sigBar(statsA.qual_o||0, statsB.qual_o||0, 'Qual. Off', fmt1(statsA.qual_o), fmt1(statsB.qual_o||0)) : ''}
-      ${statsA.qual_d != null ? sigBar(statsA.qual_d||0, statsB.qual_d||0, 'Qual. Def', fmt1(statsA.qual_d), fmt1(statsB.qual_d||0), false) : ''}
-    </div>` : '';
+  const scoringSection = section('Scoring Output', ['ppp_off'], () =>
+    bar('ppp_off', 'PPP Offense', num3) + bar('ppp_def', 'PPP Defense', num3, false) +
+    bar('qual_o', 'Qual. Off', num1) + bar('qual_d', 'Qual. Def', num1, false));
 
   // ── At-a-Glance tile grid ──────────────────────────────────────────────────
   const tileSection = `
     <div class="ap-section">
-      <div class="ap-section-title">At a Glance — <span style="color:var(--green)">${st.teamA}</span> vs <span style="color:var(--red)">${st.teamB}</span></div>
+      <div class="ap-section-title">At a Glance — <span style="color:var(--ca)">${st.teamA}</span> vs <span style="color:var(--cb)">${st.teamB}</span></div>
       <div class="stat-grid">
-        ${tile('Record', statsA.wins, statsB.wins, statsA.wins != null && statsA.losses != null ? statsA.wins+'–'+statsA.losses : '–', statsB.wins != null && statsB.losses != null ? statsB.wins+'–'+statsB.losses : '–')}
-        ${tile('Adj. O', adjOA, adjOB, fmt1(adjOA), fmt1(adjOB))}
-        ${tile('Adj. D', adjDA, adjDB, fmt1(adjDA), fmt1(adjDB), false)}
-        ${statsA.barthag != null ? tile('Barthag', statsA.barthag, statsB.barthag||0, statsA.barthag.toFixed(3), (statsB.barthag||0).toFixed(3)) : ''}
-        ${statsA.sos != null ? tile('SOS', statsA.sos, statsB.sos||0, statsA.sos.toFixed(3), (statsB.sos||0).toFixed(3)) : ''}
-        ${statsA.wab != null ? tile('WAB', statsA.wab, statsB.wab||0, fmt1(statsA.wab), fmt1(statsB.wab||0)) : ''}
-        ${tempoA != null ? tile('Tempo', tempoA, tempoB||0, fmt1(tempoA), fmt1(tempoB)) : ''}
-        ${statsA.star_score != null ? tile('Star Score', statsA.star_score, statsB.star_score||0, (statsA.star_score).toFixed(2), (statsB.star_score||0).toFixed(2)) : ''}
-        ${statsA.em_depth_score != null ? tile('Depth', statsA.em_depth_score, statsB.em_depth_score||0, (statsA.em_depth_score).toFixed(3), (statsB.em_depth_score||0).toFixed(3)) : ''}
-        ${statsA.experience != null ? tile('Experience', statsA.experience, statsB.experience||0, (statsA.experience).toFixed(3), (statsB.experience||0).toFixed(3)) : ''}
-        ${statsA.conf_strength != null ? tile('Conf Str', statsA.conf_strength, statsB.conf_strength||0, (statsA.conf_strength).toFixed(3), (statsB.conf_strength||0).toFixed(3)) : ''}
-        ${statsA.momentum != null ? tile('Momentum', statsA.momentum, statsB.momentum||0, (statsA.momentum||0).toFixed(2), (statsB.momentum||0).toFixed(2)) : ''}
+        ${tile('Record', 'wins', (v, x) => x.losses != null ? `${v}–${x.losses}` : `${v} wins`)}
+        ${tile('Adj. O', 'adj_o', num1)}
+        ${tile('Adj. D', 'adj_d', num1, false)}
+        ${tile('Barthag', 'barthag', num3)}
+        ${tile('SOS', 'sos', num3)}
+        ${tile('WAB', 'wab', num1)}
+        ${tile('Tempo', 'raw_tempo', num1)}
+        ${tile('Star Score', 'star_score', num2)}
+        ${tile('Depth', 'em_depth_score', num3)}
+        ${tile('Experience', 'experience', num3)}
+        ${tile('Conf Str', 'conf_strength', num3)}
       </div>
     </div>`;
 
@@ -2108,7 +2015,7 @@ async function showAnalysis(gameId) {
   const impA = statsA?.injury_impact, impB = statsB?.injury_impact;
   const hasInjuries = (injA && injA.length > 0) || (injB && injB.length > 0);
   const statusOptions = ['out', 'doubtful', 'questionable', 'probable', 'day-to-day', 'healthy'];
-  const statusColors = {out:'#dc2626',doubtful:'#d97706',questionable:'#ca8a04',probable:'#65a30d','day-to-day':'#65a30d',healthy:'#16a34a'};
+  const statusColors = {out:'#b45309',doubtful:'#d97706',questionable:'#ca8a04',probable:'#6b7280','day-to-day':'#6b7280',healthy:'#6b7280'};
   const fmtInjInteractive = (team, injs, imp) => {
     if (!injs || injs.length === 0) return '';
     const rows = injs.map(i => {
@@ -2116,7 +2023,7 @@ async function showAnalysis(gameId) {
       const opts = statusOptions.map(s =>
         `<option value="${s}"${s===cur?' selected':''}>${s}</option>`
       ).join('');
-      const col = statusColors[cur] || '#dc2626';
+      const col = statusColors[cur] || '#b45309';
       const bpr = i.bpr != null ? i.bpr : null;
       const bprTag = bpr != null ? `<span style="font-size:.68rem;color:var(--muted);min-width:42px;text-align:right;">${bpr > 0 ? '+' : ''}${bpr.toFixed(1)} BPR</span>` : '';
       return `<div style="display:flex;align-items:center;gap:6px;margin:3px 0;">
@@ -2133,8 +2040,8 @@ async function showAnalysis(gameId) {
     return `<div data-team="${team}" style="margin-bottom:8px;"><strong>${team}</strong> <span class="inj-impact-pts" style="color:var(--muted);font-size:.72rem;">${ptsText}</span>${rows}</div>`;
   };
   const injurySection = hasInjuries ? `
-    <div class="ap-section" style="background:rgba(220,38,38,.08);border-left:3px solid #dc2626;padding:8px 10px;margin:8px 0;font-size:.8rem;">
-      <div class="ap-section-title" style="color:#dc2626;">Injuries <span style="font-weight:400;font-size:.7rem;color:var(--muted);">— change status to see impact</span></div>
+    <div class="ap-section inj-section" style="background:rgba(217,119,6,.08);border-left:3px solid var(--gold);padding:8px 10px;margin:8px 0;font-size:.8rem;">
+      <div class="ap-section-title" style="color:var(--gold);">Injuries <span style="font-weight:400;font-size:.7rem;color:var(--muted);">— change status to see impact</span></div>
       ${fmtInjInteractive(st.teamA, injA, impA)}
       ${fmtInjInteractive(st.teamB, injB, impB)}
     </div>` : '';
@@ -2145,8 +2052,8 @@ async function showAnalysis(gameId) {
   const hist = orig?.historical;
   const higherSeed = Math.min(st.seedA, st.seedB);
   const lowerSeed = Math.max(st.seedA, st.seedB);
-  const histUpset = histWin != null && st.seedA !== st.seedB ? `${((1 - histWin) * 100).toFixed(0)}%` : null;
-  const histSection = (histWin != null || hist) ? `
+  const histUpset = histWin != null && st.seedA !== st.seedB ? fmtPct(1 - histWin) : null;
+  const histSection = (st.seedA !== st.seedB && (histWin != null || hist)) ? `
     <div class="ap-section">
       <div class="ap-section-title">Historical Context</div>
       ${histWin != null ? `<div class="stat-grid">
@@ -2157,7 +2064,7 @@ async function showAnalysis(gameId) {
         </div>
         <div class="stat-tile">
           <div class="st-label">Higher Seed Win%</div>
-          <div class="st-value">${(histWin * 100).toFixed(0)}%</div>
+          <div class="st-value">${fmtPct(histWin)}</div>
           <div class="st-sub">#${higherSeed} vs #${lowerSeed}</div>
         </div>
         ${histUpset ? `<div class="stat-tile">
@@ -2199,14 +2106,15 @@ async function showAnalysis(gameId) {
     </div>` : '';
 
   // ── Fixed pieces ───────────────────────────────────────────────────────────
-  const upsetHtml = upsetAlert ? `
+  // A "blowout" flag means the favorite is safer than usual: not an upset alert.
+  const upsetHtml = upsetAlert?.badge_on_underdog ? `
     <div class="upset-banner">
       <span class="ub-icon">⚠️</span>
       <div class="ub-text"><span class="ub-label">Upset Alert — </span>
         Lower seed has statistical profiles suggesting real upset potential.</div>
     </div>` : '';
 
-  const spreadLabel = orig?.spread_fav || `${favA ? st.teamA : st.teamB} −${spread}`;
+  const spreadLabel = _spreadText(orig?.spread_fav) || `${favA ? st.teamA : st.teamB} −${spread}`;
   _activeAnalysisContext = {
     projectedScoreA,
     projectedScoreB,
@@ -2223,7 +2131,7 @@ async function showAnalysis(gameId) {
         <div class="pb-label">${isUpsetPick ? 'Chaos Pick ⚡' : 'Model Pick'}</div>
         <div class="pb-team">(${pickSeed}) ${modelPick}</div>
       </div>
-      <div class="pb-prob">${(pickProb * 100).toFixed(0)}%</div>
+      <div class="pb-prob">${fmtPct(pickProb)}</div>
     </div>
     ${pickDampened ? '<div class="ap-dampen-note">Probability dampened in late rounds — pick may differ from margin direction.</div>' : ''}`;
 
@@ -2269,7 +2177,7 @@ async function showAnalysis(gameId) {
         ${Math.abs(upsetB) >= 0.1 ? _marginRow('Upset Tolerance', upsetB, st.teamA, st.teamB) : ''}
         <div class="margin-total">
           <span>Predicted Margin</span>
-          <strong style="color:${totalM >= 0 ? 'var(--green)' : 'var(--red)'}">${favA ? st.teamA : st.teamB} −${Math.abs(totalM).toFixed(1)}</strong>
+          <strong style="color:${totalM >= 0 ? 'var(--ca)' : 'var(--cb)'}">${favA ? st.teamA : st.teamB} −${Math.abs(totalM).toFixed(1)}</strong>
         </div>
       </div>
     </div>` : '';
@@ -2287,7 +2195,7 @@ async function showAnalysis(gameId) {
     const fmtNet = (val, label) => {
       if (Math.abs(val) < 0.05) return '';
       const team = val > 0 ? st.teamA : st.teamB;
-      const color = val > 0 ? 'var(--green)' : 'var(--red)';
+      const color = val > 0 ? 'var(--ca)' : 'var(--cb)';
       return `<span style="color:${color}">${team} ${label} <strong>${Math.abs(val).toFixed(1)}</strong> pts</span>`;
     };
     const travelItem = fmtNet(travelNet, 'travel edge:');
@@ -2313,17 +2221,17 @@ async function showAnalysis(gameId) {
           <div class="ap-team">
             <div class="ap-team-name${favA?' fav':''}">${st.teamA}</div>
             <div class="ap-team-seed">Seed #${st.seedA}</div>
-            <div class="ap-prob-pct${favA?' fav':' dog'}">${probA}%</div>
+            <div class="ap-prob-pct${favA?' fav':' dog'}">${probA}</div>
           </div>
           <div class="ap-team right">
             <div class="ap-team-name${!favA?' fav':''}">${st.teamB}</div>
             <div class="ap-team-seed">Seed #${st.seedB}</div>
-            <div class="ap-prob-pct${!favA?' fav':' dog'}">${probB}%</div>
+            <div class="ap-prob-pct${!favA?' fav':' dog'}">${probB}</div>
           </div>
         </div>
         <div class="ap-bar-track">
-          <div class="ap-bar-a" style="width:${probA}%"></div>
-          <div class="ap-bar-b" style="width:${probB}%"></div>
+          <div class="ap-bar-a" style="width:${pA * 100}%"></div>
+          <div class="ap-bar-b" style="width:${pB * 100}%"></div>
         </div>
         <div id="analysis-live-score">${scoreHtml}</div>
       </div>
@@ -2371,23 +2279,23 @@ async function showAnalysis(gameId) {
         // Update probabilities and margin in-place
         const newPA = updated.win_prob_a ?? 0.5;
         const newPB = 1 - newPA;
-        const pctA = (newPA * 100).toFixed(0);
-        const pctB = (newPB * 100).toFixed(0);
+        const pctA = fmtPct(newPA);
+        const pctB = fmtPct(newPB);
         const newFavA = newPA >= newPB;
         // Update prob percentages
         const probEls = content.querySelectorAll('.ap-prob-pct');
-        if (probEls[0]) { probEls[0].textContent = pctA + '%'; probEls[0].className = `ap-prob-pct${newFavA?' fav':' dog'}`; }
-        if (probEls[1]) { probEls[1].textContent = pctB + '%'; probEls[1].className = `ap-prob-pct${!newFavA?' fav':' dog'}`; }
+        if (probEls[0]) { probEls[0].textContent = pctA; probEls[0].className = `ap-prob-pct${newFavA?' fav':' dog'}`; }
+        if (probEls[1]) { probEls[1].textContent = pctB; probEls[1].className = `ap-prob-pct${!newFavA?' fav':' dog'}`; }
         // Update bar
         const barA = content.querySelector('.ap-bar-a');
         const barB = content.querySelector('.ap-bar-b');
-        if (barA) barA.style.width = pctA + '%';
-        if (barB) barB.style.width = pctB + '%';
+        if (barA) barA.style.width = newPA * 100 + '%';
+        if (barB) barB.style.width = newPB * 100 + '%';
         _activeAnalysisContext = {
           projectedScoreA: updated.predicted_score_a,
           projectedScoreB: updated.predicted_score_b,
           total: updated.predicted_total,
-          spreadLabel: updated.spread_fav || spreadLabel,
+          spreadLabel: _spreadText(updated.spread_fav) || spreadLabel,
         };
         const liveScoreEl = content.querySelector('#analysis-live-score');
         if (liveScoreEl) {
@@ -2399,7 +2307,7 @@ async function showAnalysis(gameId) {
           const pbTeam = pickBox.querySelector('.pb-team');
           const pbProb = pickBox.querySelector('.pb-prob');
           if (pbTeam) pbTeam.textContent = `(${updated.pick_seed || ''}) ${updated.pick}`;
-          if (pbProb) pbProb.textContent = (Math.max(newPA, newPB) * 100).toFixed(0) + '%';
+          if (pbProb) pbProb.textContent = fmtPct(Math.max(newPA, newPB));
         }
         // Update dampen note
         const dampenNote = content.querySelector('.ap-dampen-note');
@@ -2439,13 +2347,13 @@ async function showAnalysis(gameId) {
           });
           if (Math.abs(newExtrasSum) >= 0.1) rows += _marginRow('Possession & FT Edge', newExtrasSum, st.teamA, st.teamB);
           if (Math.abs(newUpsetB) >= 0.1) rows += _marginRow('Upset Tolerance', newUpsetB, st.teamA, st.teamB);
-          rows += `<div class="margin-total"><span>Predicted Margin</span><strong style="color:${newTotalM >= 0 ? 'var(--green)' : 'var(--red)'}">${newFavA ? st.teamA : st.teamB} −${Math.abs(newTotalM).toFixed(1)}</strong></div>`;
+          rows += `<div class="margin-total"><span>Predicted Margin</span><strong style="color:${newTotalM >= 0 ? 'var(--ca)' : 'var(--cb)'}">${newFavA ? st.teamA : st.teamB} −${Math.abs(newTotalM).toFixed(1)}</strong></div>`;
           marginStack.innerHTML = rows;
         }
         // Update injury impact display (use data-team for reliable matching)
         const newStatsA = updated.stats_a || {};
         const newStatsB = updated.stats_b || {};
-        content.querySelectorAll('.ap-section[style*="dc2626"] [data-team]').forEach(block => {
+        content.querySelectorAll('.inj-section [data-team]').forEach(block => {
           const team = block.dataset.team;
           const impSpan = block.querySelector('.inj-impact-pts');
           if (!impSpan) return;
@@ -2467,7 +2375,7 @@ async function showAnalysis(gameId) {
           const fmtNet = (val, label) => {
             if (Math.abs(val) < 0.05) return '';
             const team = val > 0 ? st.teamA : st.teamB;
-            const color = val > 0 ? 'var(--green)' : 'var(--red)';
+            const color = val > 0 ? 'var(--ca)' : 'var(--cb)';
             return `<span style="color:${color}">${team} ${label} <strong>${Math.abs(val).toFixed(1)}</strong> pts</span>`;
           };
           const items = [];
@@ -2507,65 +2415,32 @@ function switchTab(name) {
   });
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   document.getElementById('tab-' + name).classList.add('active');
-  if (name === 'bracket' && currentYear) loadBracketScores(currentYear, true);
-  if (name === 'actual' && currentYear) loadActualResults();
+  // The header champion is the model's: not something that happened.
+  document.getElementById('champ-display').style.visibility = name === 'actual' ? 'hidden' : '';
 }
 
 // ---------------------------------------------------------------------------
 // Actual Results tab -- read-only historical view, never affects the
-// simulator. Fetched once per year from the precomputed /bracket/{year}/actual
-// artifact and cached client-side. Reuses the Bracket tab's own grid/round/
-// connector markup (buildRegionHTML/buildFinalFourHTML with readOnly:true,
-// idPrefix:'actual-' so game_id-keyed DOM nodes don't collide with the
-// simulator's) rather than maintaining a second layout implementation.
+// simulator. Rendered whenever a year loads, from /bracket/{year}/actual.
 // ---------------------------------------------------------------------------
-let ACTUAL_LOADED_YEAR = null;
 let ACTUAL_DATA = null;
 let actualMobileRound = 64;
 
-// Fetch+cache /bracket/{year}/actual without touching any tab-specific DOM --
-// shared by the Actual Results tab and the odds panel's actual-winner badges.
-// Returns the cached data (or null if unavailable for this year) and never
-// throws.
-let _actualDataFetchInFlight = null;
-async function ensureActualDataLoaded(year) {
-  if (ACTUAL_LOADED_YEAR === year && ACTUAL_DATA) return ACTUAL_DATA;
-  if (_actualDataFetchInFlight && _actualDataFetchInFlight.year === year) {
-    return _actualDataFetchInFlight.promise;
+function renderActual() {
+  const wrap = document.getElementById('actual-bracket-wrap');
+  if (!ACTUAL_DATA) {
+    wrap.innerHTML = `<div style="padding:24px;color:var(--muted)">No real-results data available for ${currentYear} yet.</div>`;
+    document.getElementById('actual-mobile-round-tabs').innerHTML = '';
+    document.getElementById('actual-mobile-bracket-body').innerHTML = '';
+    return;
   }
-  const promise = (async () => {
-    try {
-      const data = await apiFetch(`/bracket/${year}/actual`);
-      ACTUAL_DATA = data;
-      ACTUAL_LOADED_YEAR = year;
-      return data;
-    } catch (e) {
-      ACTUAL_DATA = null;
-      ACTUAL_LOADED_YEAR = null;
-      return null;
-    }
-  })();
-  _actualDataFetchInFlight = { year, promise };
-  return promise;
+  buildActualBracket();
+  renderActualBracket();
 }
 
-async function loadActualResults() {
-  const wrap = document.getElementById('actual-bracket-wrap');
-  const label = document.getElementById('actual-year-label');
-  if (!currentYear) return;
-  if (label) label.textContent = currentYear;
-  wrap.innerHTML = '<div style="padding:24px;color:var(--muted)">Loading actual results...</div>';
-  const data = await ensureActualDataLoaded(currentYear);
-  if (data) {
-    buildActualBracket();
-    renderActualBracket();
-  } else {
-    wrap.innerHTML = `<div style="padding:24px;color:var(--muted)">No real-results data available for ${currentYear} yet.</div>`;
-    const mobileTabs = document.getElementById('actual-mobile-round-tabs');
-    const mobileBody = document.getElementById('actual-mobile-bracket-body');
-    if (mobileTabs) mobileTabs.innerHTML = '';
-    if (mobileBody) mobileBody.innerHTML = '';
-  }
+function _actualLayout() {
+  const quadrants = ACTUAL_DATA.quadrant_order || QUADRANT;
+  return { quadrants, ffPairs: _normalizeFfPairs(ACTUAL_DATA.ff_pairs, quadrants) || FF_PAIRS };
 }
 
 // Builds the same .bracket-grid / .region-bracket / .rounds / .game-pair
@@ -2573,61 +2448,52 @@ async function loadActualResults() {
 function buildActualBracket() {
   const wrap = document.getElementById('actual-bracket-wrap');
   if (!wrap) return;
+  const { quadrants, ffPairs } = _actualLayout();
+  const opts = { idPrefix: 'actual-', readOnly: true, ffPairs };
   wrap.innerHTML = `
     <div class="bracket-grid">
-      <div class="bracket-cell--tl">${buildRegionHTML(QUADRANT[0], false, { idPrefix: 'actual-', readOnly: true })}</div>
-      <div class="bracket-cell--tr">${buildRegionHTML(QUADRANT[1], true, { idPrefix: 'actual-', readOnly: true })}</div>
-      <div class="bracket-cell--bl">${buildRegionHTML(QUADRANT[3], false, { idPrefix: 'actual-', readOnly: true })}</div>
-      <div class="bracket-cell--br">${buildRegionHTML(QUADRANT[2], true, { idPrefix: 'actual-', readOnly: true })}</div>
-      <div class="ff-center-wrap">${buildFinalFourHTML({ idPrefix: 'actual-', readOnly: true })}</div>
+      <div class="bracket-cell--tl">${buildRegionHTML(quadrants[0], false, opts)}</div>
+      <div class="bracket-cell--tr">${buildRegionHTML(quadrants[1], true, opts)}</div>
+      <div class="bracket-cell--bl">${buildRegionHTML(quadrants[3], false, opts)}</div>
+      <div class="bracket-cell--br">${buildRegionHTML(quadrants[2], true, opts)}</div>
+      <div class="ff-center-wrap">${buildFinalFourHTML(opts)}</div>
     </div>`;
   buildActualMobileBracket();
 }
 
-// Real box score for a completed matchup, from the same ESPN score feed the
-// Bracket tab uses. Falls back to a plain "Final" label -- we always know
-// the real winner from p.pick even when no score record is available (e.g.
-// very old years with sparse score coverage).
+// Real box score for a completed matchup.
 function _actualScoreState(p) {
-  const scoreRec = _lookupBracketScore(p.team_a, p.team_b);
-  const state = _getScoreDisplayState(scoreRec);
-  return {
-    scoreA: state.scoreA, scoreB: state.scoreB,
-    showScores: state.showScores,
-    label: state.completed ? 'Final' : (state.label || 'Final'),
-  };
+  const state = _getScoreDisplayState(_lookupBracketScore(p.team_a, p.team_b));
+  return { scoreA: state.scoreA, scoreB: state.scoreB, showScores: state.showScores };
 }
 
-// Fills one read-only .game element (desktop grid) with real teams/pick/score.
+// Did the model's bracket have this winner winning this round?
+function _actualGrade(p) {
+  return p.actual_winner ? !!MODEL_WINNERS[p.round]?.has(p.actual_winner) : null;
+}
+
+// Fills one read-only .game element (desktop grid) with real teams and score.
 function _renderActualGameSlot(gid, p) {
   const el = document.querySelector(`.game[data-game-id="actual-${gid}"]`);
   if (!el) return;
-  const slots = el.querySelectorAll('.team-slot');
-  const statusEl = el.querySelector('.game-status');
-  if (!p || (!p.team_a && !p.team_b)) {
-    slots.forEach(slot => {
-      slot.dataset.team = ''; slot.dataset.seed = '';
-      slot.querySelector('.sd').textContent = '';
-      slot.querySelector('.tm').textContent = '—';
-      slot.querySelector('.sc').textContent = '';
-      slot.classList.add('empty');
-      slot.classList.remove('picked');
-    });
-    if (statusEl) { statusEl.textContent = ''; statusEl.className = 'game-status'; }
-    return;
-  }
-  const { scoreA, scoreB, label, showScores } = _actualScoreState(p);
-  const teams = [{ name: p.team_a, seed: p.seed_a, score: scoreA }, { name: p.team_b, seed: p.seed_b, score: scoreB }];
-  slots.forEach((slot, idx) => {
+  const { scoreA, scoreB, showScores } = p ? _actualScoreState(p) : {};
+  const teams = [{ name: p?.team_a, seed: p?.seed_a, score: scoreA }, { name: p?.team_b, seed: p?.seed_b, score: scoreB }];
+  el.classList.toggle('unplayed', !p?.actual_winner);
+  el.querySelectorAll('.team-slot').forEach((slot, idx) => {
     const t = teams[idx];
+    const won = !!t.name && t.name === p.actual_winner;
+    slot.querySelector('.mark')?.remove();
     slot.dataset.team = t.name || ''; slot.dataset.seed = t.seed || '';
+    slot.title = t.name || '';
     slot.querySelector('.sd').textContent = t.seed ?? '';
     slot.querySelector('.tm').textContent = t.name || '—';
     slot.querySelector('.sc').textContent = showScores && t.score != null ? Math.round(t.score) : '';
     slot.classList.toggle('empty', !t.name);
-    slot.classList.toggle('picked', !!t.name && t.name === p.pick);
+    slot.classList.toggle('won', won);
+    slot.classList.toggle('lost', !!p?.actual_winner && !won);
+    slot.classList.toggle('picked', won && _actualGrade(p));
+    if (won) slot.querySelector('.sc').insertAdjacentHTML('beforebegin', _markHtml(_actualGrade(p)));
   });
-  if (statusEl) { statusEl.textContent = label; statusEl.className = 'game-status'; }
 }
 
 function renderActualBracket() {
@@ -2637,7 +2503,7 @@ function renderActualBracket() {
   const byGid = {};
   for (const p of picks) if (p.game_id) byGid[p.game_id] = p;
 
-  for (const region of QUADRANT) {
+  for (const region of _actualLayout().quadrants) {
     for (const roundOf of [64, 32, 16, 8]) {
       const numGames = { 64: 8, 32: 4, 16: 2, 8: 1 }[roundOf];
       for (let gi = 0; gi < numGames; gi++) {
@@ -2692,7 +2558,7 @@ function renderActualMobileBracket() {
     if (byGid['FF-2-0']) games.push({ p: byGid['FF-2-0'], region: 'Championship' });
   } else {
     const numGames = { 64: 8, 32: 4, 16: 2, 8: 1 }[r] || 0;
-    for (const region of QUADRANT) {
+    for (const region of _actualLayout().quadrants) {
       for (let gi = 0; gi < numGames; gi++) {
         const gid = `${region}-${r}-${gi}`;
         if (byGid[gid]) games.push({ p: byGid[gid], region });
@@ -2703,20 +2569,21 @@ function renderActualMobileBracket() {
   let html = '';
   for (const { p, region } of games) {
     const { scoreA, scoreB, showScores } = _actualScoreState(p);
-    const emptyA = !p.team_a, emptyB = !p.team_b;
-    html += `<div class="mobile-game-card">
+    const row = (team, seed, score) => {
+      const won = !!team && team === p.actual_winner;
+      const cls = !team ? 'empty' : won ? `won ${_actualGrade(p) ? 'picked' : ''}` : p.actual_winner ? 'lost' : '';
+      return `<div class="mobile-team-row ${cls}">
+        <div class="mobile-seed-badge">${seed ?? '—'}</div>
+        <div class="mobile-tm">${team || '—'}</div>
+        ${won ? _markHtml(_actualGrade(p)) : ''}
+        <div class="mobile-prob">${showScores && score != null ? Math.round(score) : ''}</div>
+      </div>`;
+    };
+    html += `<div class="mobile-game-card ${p.actual_winner ? '' : 'unplayed'}">
       <div class="mobile-region-tag">${region}</div>
-      <div class="mobile-team-row ${p.pick === p.team_a ? 'picked' : ''} ${emptyA ? 'empty' : ''}">
-        <div class="mobile-seed-badge">${p.seed_a ?? '—'}</div>
-        <div class="mobile-tm">${p.team_a || '—'}</div>
-        <div class="mobile-prob">${showScores && scoreA != null ? Math.round(scoreA) : ''}</div>
-      </div>
+      ${row(p.team_a, p.seed_a, scoreA)}
       <div class="mobile-divider"></div>
-      <div class="mobile-team-row ${p.pick === p.team_b ? 'picked' : ''} ${emptyB ? 'empty' : ''}">
-        <div class="mobile-seed-badge">${p.seed_b ?? '—'}</div>
-        <div class="mobile-tm">${p.team_b || '—'}</div>
-        <div class="mobile-prob">${showScores && scoreB != null ? Math.round(scoreB) : ''}</div>
-      </div>
+      ${row(p.team_b, p.seed_b, scoreB)}
     </div>`;
   }
   if (r === 2 && champion) {
@@ -2731,10 +2598,17 @@ function renderActualMobileBracket() {
 // ---------------------------------------------------------------------------
 // Shareable bracket links
 // ---------------------------------------------------------------------------
+// Which side won each game, in bracket order: '0' top, '1' bottom, '-' open.
+function _winnerBits() {
+  return Object.values(bracketState)
+    .map(st => !st.pick ? '-' : st.pick === st.teamA ? '0' : '1').join('');
+}
+
 function encodeBracket() {
   try {
-    const data = JSON.stringify({ y: currentYear, p: lockedPicks });
-    return btoa(data).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+    const state = { y: currentYear, p: lockedPicks };
+    if (!_isModelBracket()) state.s = _winnerBits();
+    return btoa(unescape(encodeURIComponent(JSON.stringify(state)))).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
   } catch { return ''; }
 }
 
@@ -2742,7 +2616,7 @@ function decodeBracket(hash) {
   try {
     const padded = hash.replace(/-/g, '+').replace(/_/g, '/');
     const pad = padded.length % 4 ? padded + '='.repeat(4 - padded.length % 4) : padded;
-    return JSON.parse(atob(pad));
+    return JSON.parse(decodeURIComponent(escape(atob(pad))));
   } catch { return null; }
 }
 
@@ -2761,20 +2635,40 @@ function shareBracket() {
   }
 }
 
-function restoreFromHash() {
+function _sharedState() {
   const m = location.hash.match(/#bracket=([A-Za-z0-9\-_]+)/);
-  if (!m) return;
-  const data = decodeBracket(m[1]);
-  if (!data || !data.p) return;
-  // Only restore if year matches current
-  if (data.y && data.y !== currentYear) return;
+  const data = m && decodeBracket(m[1]);
+  return data && data.p ? data : null;
+}
+
+function restoreFromHash() {
+  const data = _sharedState();
+  if (!data || (data.y && data.y !== currentYear)) return;
   lockedPicks = data.p;
+  if (typeof data.s === 'string') {
+    // One pass per round: later matchups exist only once earlier ones are set.
+    for (let pass = 0; pass < 6; pass++) {
+      Object.entries(bracketState).forEach(([gid, st], i) => {
+        const team = data.s[i] === '0' ? st.teamA : data.s[i] === '1' ? st.teamB : null;
+        if (team) simPicks[gid] = team; else delete simPicks[gid];
+      });
+      recomputeBracket();
+    }
+    return;
+  }
   recomputeBracket();
 }
 
+window.addEventListener('hashchange', () => {
+  const data = _sharedState();
+  if (!data) return;
+  document.getElementById('year-select').value = data.y;
+  loadYear(data.y);
+});
+
 // Update URL hash silently when picks change (without adding history entry)
 function _syncHash() {
-  if (!currentYear || !Object.keys(lockedPicks).length) {
+  if (!currentYear || (!Object.keys(lockedPicks).length && _isModelBracket())) {
     history.replaceState(null, '', location.pathname + location.search);
     return;
   }
@@ -2797,7 +2691,7 @@ function buildMobileBracket() {
 
 function setMobileRound(round) {
   mobileRound = round;
-  document.querySelectorAll('.mobile-round-tab').forEach((btn, i) => {
+  document.querySelectorAll('#mobile-round-tabs .mobile-round-tab').forEach((btn, i) => {
     btn.classList.toggle('active', ROUND_ORDER[i] === round);
   });
   renderMobileBracket();
@@ -2831,35 +2725,33 @@ function renderMobileBracket() {
   let html = '';
   for (const { gid, st, region } of games) {
     const pA = st.probA != null ? st.probA : 0.5;
-    const probAStr = (pA * 100).toFixed(0) + '%';
-    const probBStr = ((1 - pA) * 100).toFixed(0) + '%';
     // No real-life score here -- see the desktop renderBracket() note.
-    const metaAStr = probAStr;
-    const metaBStr = probBStr;
-    const seedDiff = Math.abs((st.seedA || 0) - (st.seedB || 0));
-    const isUpsetA = st.pick === st.teamA && pA < 0.5 && seedDiff >= 3;
-    const isUpsetB = st.pick === st.teamB && pA >= 0.5 && seedDiff >= 3;
+    const metaAStr = fmtPct(pA);
+    const metaBStr = fmtPct(1 - pA);
+    const mark = team => team && st.pick === team ? _markHtml(gradePick(gid, team)) : '';
     const emptyA = !st.teamA, emptyB = !st.teamB;
 
     const teamAEsc = (st.teamA || '').replace(/'/g, "\\'");
     const teamBEsc = (st.teamB || '').replace(/'/g, "\\'");
 
-    html += `<div class="mobile-game-card">
+    html += `<div class="mobile-game-card ${CHANGED.has(gid) ? 'changed' : ''}" data-game-id="${gid}">
       <div class="mobile-region-tag">${region}</div>
-      <div class="mobile-team-row ${st.pick === st.teamA ? 'picked' : ''} ${isUpsetA ? 'upset-pick' : ''} ${emptyA ? 'empty' : ''}"
+      <div class="mobile-team-row ${st.teamA && st.pick === st.teamA ? 'picked' : ''} ${emptyA ? 'empty' : ''}"
            onclick="${emptyA ? '' : `togglePick('${gid}','${teamAEsc}')`}">
         <div class="mobile-seed-badge">${st.seedA || '—'}</div>
         <div class="mobile-tm">${st.teamA || '—'}</div>
+        ${mark(st.teamA)}
         <div class="mobile-prob">${st.teamA ? metaAStr : ''}</div>
       </div>
       <div class="mobile-prob-bar">
-        <div class="mobile-prob-fill" style="width:${st.teamA ? probAStr : '50%'}"></div>
+        <div class="mobile-prob-fill" style="width:${st.teamA ? (pA * 100).toFixed(0) + '%' : '50%'}"></div>
       </div>
       <div class="mobile-divider"></div>
-      <div class="mobile-team-row ${st.pick === st.teamB ? 'picked' : ''} ${isUpsetB ? 'upset-pick' : ''} ${emptyB ? 'empty' : ''}"
+      <div class="mobile-team-row ${st.teamB && st.pick === st.teamB ? 'picked' : ''} ${emptyB ? 'empty' : ''}"
            onclick="${emptyB ? '' : `togglePick('${gid}','${teamBEsc}')`}">
         <div class="mobile-seed-badge">${st.seedB || '—'}</div>
         <div class="mobile-tm">${st.teamB || '—'}</div>
+        ${mark(st.teamB)}
         <div class="mobile-prob">${st.teamB ? metaBStr : ''}</div>
       </div>
       <div class="mobile-analysis-btn" onclick="showAnalysis('${gid}')">ⓘ See Analysis</div>

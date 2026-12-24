@@ -16,6 +16,7 @@ Usage:
 """
 
 import collections
+import copy
 import hashlib
 import hmac
 import io
@@ -45,7 +46,7 @@ from pydantic import BaseModel, Field
 
 from engine import (
     predict_game, enrich_team, run_monte_carlo, load_bracket,
-    generate_bracket_picks, load_teams_merged, _normalize_team_for_match,
+    generate_bracket_picks, load_teams_merged, _normalize_team_for_match, canonical_team,
     get_matchup_analysis_display, is_ncaa_tournament_game, _strip_mascot,
     ModelConfig, DEFAULT_CONFIG, resolve_ff_pairs, build_locked_picks_from_results,
 )
@@ -403,16 +404,16 @@ def _tournament_team_map(year: int) -> Dict[str, str]:
                 continue
             team = entry.get("team")
             if team:
-                out[_normalize_team_for_match(team)] = team
-                out[_normalize_team_for_match(_strip_mascot(team))] = team
+                out[canonical_team(team)] = team
+                out[canonical_team(_strip_mascot(team))] = team
     for ff in raw.get("first_four", []):
         if not isinstance(ff, dict):
             continue
         for key in ("team_a", "team_b"):
             team = ff.get(key)
             if team:
-                out[_normalize_team_for_match(team)] = team
-                out[_normalize_team_for_match(_strip_mascot(team))] = team
+                out[canonical_team(team)] = team
+                out[canonical_team(_strip_mascot(team))] = team
     return out
 
 
@@ -422,7 +423,7 @@ def _resolve_tournament_team(team_map: Dict[str, str], *names: str) -> Optional[
         if not raw_name:
             continue
         for candidate in (raw_name, _strip_mascot(raw_name)):
-            norm = _normalize_team_for_match(candidate)
+            norm = canonical_team(candidate)
             if norm in team_map:
                 return team_map[norm]
             if norm:
@@ -435,13 +436,20 @@ def _resolve_tournament_team(team_map: Dict[str, str], *names: str) -> Optional[
     return None
 
 
+def _field_names(year: int) -> list[str]:
+    try:
+        return list(dict.fromkeys(_tournament_team_map(year).values()))
+    except HTTPException:
+        return []
+
+
 def _build_bracket_scores_result(year: int, days: int = 21) -> dict:
     # A fully recorded year never needs a live ESPN fetch -- this used to be the
     # dominant cost on this route: up to days+1 sequential ESPN HTTP calls, redone
     # every 90 seconds, for a tournament that ended long ago.
     results_games = _load_results_games(year)
     if len(results_games) >= 63:
-        return scores_from_results(results_games)
+        return scores_from_results(results_games, _field_names(year))
 
     team_map = _tournament_team_map(year)
     if not team_map:
@@ -505,12 +513,14 @@ def _available_years() -> list[int]:
     return sorted(years)
 
 
-def _data_freshness(year: int) -> Optional[str]:
-    path = os.path.join(DATA_DIR, f"teams_merged_{year}.json")
+def _data_dates() -> dict:
+    """year -> the day that season's ratings were last fetched (data/data_dates.json).
+    File times are useless here: they are the checkout or build time."""
+    path = os.path.join(DATA_DIR, "data_dates.json")
     if not os.path.isfile(path):
-        return None
-    mtime = os.path.getmtime(path)
-    return datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat()
+        return {}
+    with open(path) as f:
+        return json.load(f)
 
 
 def _data_hash_and_meta(year: int) -> dict:
@@ -574,8 +584,22 @@ def _lookup_team(name: str, year: int) -> dict:
     if stats is None:
         raise HTTPException(status_code=404, detail=f"Team not found: '{name}' (year {year})")
     # Deep copy to prevent mutation of cached/shared data between requests
-    import copy
     return copy.deepcopy(stats)
+
+
+def _analysis_teams(name_a: str, name_b: str, year: int) -> list[dict]:
+    """The same team records the bracket was predicted from, so /analyze agrees
+    with it and works for every team in the field."""
+    try:
+        bracket, _, _ = _load_bracket_for_year(year)
+    except HTTPException:
+        bracket = {}
+    field = {canonical_team(t["team"]): t for teams in bracket.values() for t in teams.values()}
+    out = []
+    for name in (name_a, name_b):
+        team = field.get(canonical_team(name)) or field.get(canonical_team(_strip_mascot(name)))
+        out.append(copy.deepcopy(team) if team else _lookup_team(name, year))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -595,6 +619,8 @@ class SimulateRequest(BaseModel):
     upset_aggression: float = Field(default=0.0, ge=0.0, le=1.0)
     # game_id -> team_name; a bracket only has 67 games
     locked_picks: Dict[str, str] = Field(default_factory=dict, max_length=100)
+    # Play a random tournament from the win probabilities instead of taking favorites.
+    sample: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -629,7 +655,8 @@ def health():
         "version": "2.0.0",
         "available_years": years,
         "current_year": current,
-        "data_updated_at": _data_freshness(current) if current else None,
+        "data_updated_at": _data_dates().get(str(current)),
+        "data_dates": _data_dates(),
         "data_hash": meta.get("data_hash"),
         "quadrant_order": meta.get("quadrant_order"),
         "sample_teams": meta.get("sample_teams"),
@@ -708,8 +735,10 @@ def get_bracket(
             _static_artifact_cache[f"bracket_{year}"] = precomputed
             return _static_json_response(precomputed)
 
+    # Chaos above zero draws at random, so those brackets are never cached.
+    random_draw = upset_aggression > 0
     cache_key = f"bracket_v{BRACKET_RESPONSE_VERSION}_{year}_{upset_aggression:.2f}_{_prediction_inputs_mtime(year)}"
-    cached = _cache_get(cache_key)
+    cached = None if random_draw else _cache_get(cache_key)
     if cached is not None:
         return cached
 
@@ -740,6 +769,8 @@ def get_bracket(
         "quadrant_order": quadrant_order,
         "ff_pairs": ff_pairs,
     }
+    if random_draw:
+        return JSONResponse(content=result, headers={"Cache-Control": "no-store"})
     _cache_set(cache_key, result)
     return result
 
@@ -784,6 +815,7 @@ def simulate_bracket(year: int, req: SimulateRequest, request: Request):
             year=year,
             locked_picks=req.locked_picks,
             grading_locks=grading_locks,
+            sample=req.sample,
         )
     ff_pairs = [list(pair) for pair in resolve_ff_pairs(quadrant_order, ff_matchups)]
     return {
@@ -826,8 +858,7 @@ def analyze_matchup_endpoint(
         if cached is not None:
             return cached
 
-    raw_a = _lookup_team(team_a, year)
-    raw_b = _lookup_team(team_b, year)
+    raw_a, raw_b = _analysis_teams(team_a, team_b, year)
     if seed_a is not None:
         raw_a = dict(raw_a, seed=seed_a)
     if seed_b is not None:
@@ -863,10 +894,6 @@ def analyze_matchup_endpoint(
                 raw_a = team_dict
             else:
                 raw_b = team_dict
-    # Recompute injury_impact for both teams to ensure consistency
-    # (even teams without overrides need fresh computation)
-    raw_a = dict(raw_a, injury_impact=calc_injury_penalty(raw_a, config))
-    raw_b = dict(raw_b, injury_impact=calc_injury_penalty(raw_b, config))
     analysis = get_matchup_analysis_display(
         raw_a, raw_b, data_dir=DATA_DIR, year=year,
         region=region, round_name=round_name,
@@ -1251,7 +1278,7 @@ def get_bracket_scores(request: Request, year: int, days: int = Query(default=21
         return _static_json_response(cached)
     results_games = _load_results_games(year)
     if len(results_games) >= 63:
-        cached = scores_from_results(results_games)
+        cached = scores_from_results(results_games, _field_names(year))
         _static_artifact_cache[f"scores_{year}"] = cached
         return _static_json_response(cached)
 

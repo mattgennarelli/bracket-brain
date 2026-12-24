@@ -23,6 +23,7 @@ from engine import (
     generate_bracket_picks, run_monte_carlo, load_bracket, analyze_matchup,
     REGIONS, FIRST_ROUND_MATCHUPS, DEFAULT_NUM_SIMS, SEED_WEIGHT,
     ModelConfig, DEFAULT_CONFIG, build_locked_picks_from_results, resolve_ff_pairs,
+    played_ff_matchups,
 )
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -1175,8 +1176,9 @@ def main():
         # at upset_aggression=0.0 since real results don't depend on chaos.
         # Self-graded: is_correct compares the model's own independent pick
         # against the very same real outcome.
+        real_ff = played_ff_matchups(bracket, _load_results_games(year), quadrant_order, ff_matchups)
         actual_result = generate_bracket_picks(bracket, config, upset_aggression=0.0,
-                                               quadrant_order=quadrant_order, ff_matchups=ff_matchups,
+                                               quadrant_order=quadrant_order, ff_matchups=real_ff,
                                                data_dir=DATA_DIR, year=year, locked_picks=grading_locks,
                                                grading_locks=grading_locks)
         actual_path = os.path.join(DATA_DIR, f"bracket_actual_{year}.json")
@@ -1186,7 +1188,7 @@ def main():
             "prediction_inputs_hash": _prediction_inputs_hash(year),
             "picks": actual_result,
             "quadrant_order": quadrant_order,
-            "ff_pairs": ff_pairs,
+            "ff_pairs": [list(pair) for pair in resolve_ff_pairs(quadrant_order, real_ff)],
         }
         with open(actual_path, "w") as f:
             json.dump(actual_export, f)

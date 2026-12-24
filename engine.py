@@ -1745,6 +1745,59 @@ def _normalize_team_for_match(name):
     return _NAME_ALIASES.get(s, s)
 
 
+def canonical_team(name):
+    """One spelling per school, for matching results, scores and lookups to bracket names.
+
+    Not used to pick which stats feed the model (see enrich_bracket_with_teams):
+    widening that match would change predictions.
+    """
+    s = _normalize_team_for_match(name)
+    s = re.sub(r"\bstate$", "st", s)
+    return re.sub(r"^cal state\b", "cal st", s)
+
+
+def scrub_stats(stats):
+    """Blank out stand-in values so they are never shown as measurements. Idempotent."""
+    s = dict(stats)
+    def blank(*keys):
+        for k in keys:
+            if s.get(k) is not None:
+                s[k] = None
+    no_tempo = s.get("adj_tempo") in (None, 67.5, _BAD_DEFAULTS["adj_tempo"])
+    # A team the ratings file did not match carries seed averages and fixed defaults.
+    if s.get("barthag") == _BAD_DEFAULTS["barthag"] and s.get("wins") is None:
+        s["placeholder_ratings"] = True
+        blank("adj_o", "adj_d", "barthag", "experience", "three_pt_rate")
+    # Some seasons stored free-throw % in the points columns; others derived
+    # points from the placeholder tempo. None are real, so the page shows neither.
+    for points, ft in (("ppg", "ft_pct"), ("opp_ppg", None)):
+        wrong_column = ft and s.get(points) is not None and s.get(points) == s.get(ft)
+        if no_tempo or wrong_column:
+            blank(points)
+    if s.get("ppg") is None:
+        blank("opp_ppg")
+    if no_tempo:
+        blank("adj_tempo")
+    return s
+
+
+def grade_picks(picks, grading_locks):
+    """A pick is right only if that team really won a game in that round."""
+    winners, games = {}, {}
+    for p in picks:
+        winner = (grading_locks or {}).get(p["game_id"])
+        if winner:
+            winners.setdefault(p["round"], set()).add(winner)
+    for p in picks:
+        real = (grading_locks or {}).get(p["game_id"])
+        p["actual_winner"] = real
+        if p["model_pick"] in winners.get(p["round"], ()):
+            p["is_correct"] = True
+        else:
+            p["is_correct"] = False if real else None
+    return picks
+
+
 def load_teams_merged(data_dir, year):
     """Load teams_merged_YYYY.json or torvik_YYYY.json for bracket enrichment.
     Returns dict keyed by normalized team name. Skips Unknown_N entries.
@@ -2041,6 +2094,11 @@ def _variability_label(volatility, seed_diff, win_prob):
     return "low"
 
 
+def _pct_text(pct):
+    """A percentage that never claims certainty."""
+    return ">99%" if pct > 99 else "<1%" if pct < 1 else f"{pct:.0f}%"
+
+
 def _generate_insight(result, hist, team_a, team_b):
     """Generate a concise insight string for a matchup."""
     margin = result["predicted_margin"]
@@ -2059,14 +2117,15 @@ def _generate_insight(result, hist, team_a, team_b):
     else:
         parts.append(f"Razor-thin margin — essentially a coin flip")
 
-    if hist and hist["total"] >= 5:
+    # Between equal seeds there is no higher seed to have a record.
+    if hist and hist["total"] >= 5 and team_a["seed"] != team_b["seed"]:
         sa, sb = team_a["seed"], team_b["seed"]
         better = min(sa, sb)
         worse = max(sa, sb)
         pct = hist["higher_seed_win_pct"] * 100
         w = hist["higher_seed_wins"]
         l = hist["lower_seed_wins"]
-        parts.append(f"{better}-seeds are {w}-{l} ({pct:.0f}%) vs {worse}-seeds historically")
+        parts.append(f"{better}-seeds are {w}-{l} ({_pct_text(pct)}) vs {worse}-seeds historically")
 
     vol = result.get("volatility", 1.0)
     if vol > 1.1:
@@ -2197,8 +2256,8 @@ def _game_id_for_pick(region, round_of, game_index, quadrant_order=None):
 
 
 def _result_matchup_key(team_a, team_b):
-    norm_a = _normalize_team_for_match(team_a)
-    norm_b = _normalize_team_for_match(team_b)
+    norm_a = canonical_team(team_a)
+    norm_b = canonical_team(team_b)
     if not norm_a or not norm_b or norm_a == norm_b:
         return None
     return tuple(sorted((norm_a, norm_b)))
@@ -2221,12 +2280,35 @@ def _completed_winner_for_slot(results_lookup, round_of, team_a, team_b):
     bucket = results_lookup.get((round_of, key))
     if not bucket:
         return None
-    winner = _normalize_team_for_match(bucket.get("winner", ""))
-    if winner == _normalize_team_for_match(team_a.get("team", "")):
+    winner = canonical_team(bucket.get("winner", ""))
+    if winner == canonical_team(team_a.get("team", "")):
         return team_a["team"]
-    if winner == _normalize_team_for_match(team_b.get("team", "")):
+    if winner == canonical_team(team_b.get("team", "")):
         return team_b["team"]
     return None
+
+
+def played_ff_matchups(bracket, results, quadrant_order, ff_matchups=None):
+    """The Final Four pairing that was really played, as quadrant index pairs.
+
+    Only for showing and grading history. Where a bracket file records a
+    different pairing, the model's own bracket keeps the file's.
+    """
+    quadrant_order = quadrant_order or REGIONS[:4]
+    region_of = {canonical_team(t["team"]): r for r, teams in bracket.items() for t in teams.values()}
+    pairs = []
+    for game in results or []:
+        if str(game.get("round")) != "4":
+            continue
+        a = region_of.get(canonical_team(game.get("team_a", "")))
+        b = region_of.get(canonical_team(game.get("team_b", "")))
+        if a in quadrant_order and b in quadrant_order:
+            pairs.append(sorted((quadrant_order.index(a), quadrant_order.index(b))))
+    pairs.sort()
+    if len(pairs) != 2 or sorted(pairs[0] + pairs[1]) != [0, 1, 2, 3]:
+        return ff_matchups
+    # Quadrants are [TL, TR, BR, BL]: the semifinal holding TL draws on the left.
+    return [[i, j] for i, j in pairs]
 
 
 def build_locked_picks_from_results(bracket, results, quadrant_order=None, ff_matchups=None):
@@ -2295,6 +2377,7 @@ def build_locked_picks_from_results(bracket, results, quadrant_order=None, ff_ma
             region_winners[region] = e8_winners[0]
 
     ff_winners = []
+    ff_matchups = played_ff_matchups(bracket, results, quadrant_order, ff_matchups)
     for ff_gi, (region_a, region_b) in enumerate(resolve_ff_pairs(quadrant_order, ff_matchups)):
         team_a = region_winners.get(region_a)
         team_b = region_winners.get(region_b)
@@ -2356,8 +2439,17 @@ def _should_pick_upset(prob_a, seed_a, seed_b, aggression):
     return random.random() < adjusted
 
 
-def _pick_team_for_bracket(result, team_a, team_b, upset_aggression):
-    """Bracket-only chooser with a deterministic upset tiebreak on 0.0 margins."""
+def _pick_team_for_bracket(result, team_a, team_b, upset_aggression, sample=False):
+    """Bracket-only chooser with a deterministic upset tiebreak on 0.0 margins.
+
+    sample=True plays the game instead: a random draw from the model's win
+    probability, with chaos shifting it toward the underdog.
+    """
+    if sample:
+        prob_a = result["win_prob_a"]
+        boost = min(abs((team_a.get("seed") or 0) - (team_b.get("seed") or 0)) / 15, 1.0) * 0.3
+        shift = upset_aggression * boost * (-1 if prob_a >= 0.5 else 1)
+        return team_a if random.random() < prob_a + shift else team_b
     margin = float(result.get("predicted_margin") or 0.0)
     seed_a = team_a.get("seed")
     seed_b = team_b.get("seed")
@@ -2456,6 +2548,7 @@ def _make_pick_dict(game_num, round_of, round_name, region, a, b, result, pick_t
             "adj_o":        _r(t.get("adj_o"), 1),
             "adj_d":        _r(t.get("adj_d"), 1),
             "adj_tempo":    _r(t.get("adj_tempo"), 1),
+            "raw_tempo":    _r(t.get("raw_tempo"), 1),  # shown on the page; not a model input
             "win_pct":      _r(t.get("win_pct"), 3),
             "wins":         wins,
             "losses":       losses,
@@ -2579,8 +2672,8 @@ def _make_pick_dict(game_num, round_of, round_name, region, a, b, result, pick_t
         "factors_a": result["factors_a"],
         "factors_b": result["factors_b"],
         # Team efficiency stats (for display in panel)
-        "stats_a": _team_stats(a),
-        "stats_b": _team_stats(b),
+        "stats_a": scrub_stats(_team_stats(a)),
+        "stats_b": scrub_stats(_team_stats(b)),
         # Labels / narrative
         "confidence": _confidence_tier(result["win_prob_a"]),
         "upset_rating": _upset_rating(a["seed"], b["seed"], result["win_prob_a"], result.get("volatility", 1.0)),
@@ -2601,7 +2694,7 @@ def _make_pick_dict(game_num, round_of, round_name, region, a, b, result, pick_t
 
 def generate_bracket_picks(bracket, config=DEFAULT_CONFIG, upset_aggression=0.0, quadrant_order=None,
                           ff_matchups=None, data_dir=None, year=None, locked_picks=None,
-                          grading_locks=None):
+                          grading_locks=None, sample=False):
     """Generate a complete 63-game bracket with analysis for every pick.
 
     Args:
@@ -2622,6 +2715,9 @@ def generate_bracket_picks(bracket, config=DEFAULT_CONFIG, upset_aggression=0.0,
             results used ONLY to populate actual_winner/is_correct on each
             pick for display (checkmarks + accuracy summary). NEVER affects
             which team advances -- completely independent of locked_picks.
+
+        sample: play a random tournament from the model's win probabilities
+            instead of taking each favorite.
 
     Returns dict with 'picks', 'champion', 'final_four', 'biggest_upsets', 'most_uncertain_games'.
     """
@@ -2660,7 +2756,7 @@ def generate_bracket_picks(bracket, config=DEFAULT_CONFIG, upset_aggression=0.0,
             venue_city = _get_venue_city(venues, region, "Round of 64", seed_a=seed_a, seed_b=seed_b)
             result = predict_game(a, b, game_site=game_site, config=config, round_name="Round of 64")
             locked_team = locked_picks.get(gid)
-            model_pick_team = _pick_team_for_bracket(result, a, b, upset_aggression)
+            model_pick_team = _pick_team_for_bracket(result, a, b, upset_aggression, sample)
             pick_team = (a if locked_team == a["team"] else b) if locked_team in (a["team"], b["team"]) else model_pick_team
             grading_winner = grading_locks.get(gid)
             is_graded = grading_winner in (a["team"], b["team"])
@@ -2690,7 +2786,7 @@ def generate_bracket_picks(bracket, config=DEFAULT_CONFIG, upset_aggression=0.0,
                 venue_city = _get_venue_city(venues, region, round_name, seed_a=sa, seed_b=sb)
                 result = predict_game(a, b, game_site=game_site, config=config, round_name=round_name)
                 locked_team = locked_picks.get(gid)
-                model_pick_team = _pick_team_for_bracket(result, a, b, upset_aggression)
+                model_pick_team = _pick_team_for_bracket(result, a, b, upset_aggression, sample)
                 pick_team = (a if locked_team == a["team"] else b) if locked_team in (a["team"], b["team"]) else model_pick_team
                 grading_winner = grading_locks.get(gid)
                 is_graded = grading_winner in (a["team"], b["team"])
@@ -2726,7 +2822,7 @@ def generate_bracket_picks(bracket, config=DEFAULT_CONFIG, upset_aggression=0.0,
         f4_city = _get_venue_city(venues, None, "Final Four")
         result = predict_game(a, b, game_site=f4_site, config=config, round_name="Final Four")
         locked_team = locked_picks.get(gid)
-        model_pick_team = _pick_team_for_bracket(result, a, b, upset_aggression)
+        model_pick_team = _pick_team_for_bracket(result, a, b, upset_aggression, sample)
         pick_team = (a if locked_team == a["team"] else b) if locked_team in (a["team"], b["team"]) else model_pick_team
         grading_winner = grading_locks.get(gid)
         is_graded = grading_winner in (a["team"], b["team"])
@@ -2749,7 +2845,7 @@ def generate_bracket_picks(bracket, config=DEFAULT_CONFIG, upset_aggression=0.0,
         champ_city = _get_venue_city(venues, None, "Championship")
         result = predict_game(a, b, game_site=champ_site, config=config, round_name="Championship")
         locked_team = locked_picks.get(gid)
-        model_pick_team = _pick_team_for_bracket(result, a, b, upset_aggression)
+        model_pick_team = _pick_team_for_bracket(result, a, b, upset_aggression, sample)
         pick_team = (a if locked_team == a["team"] else b) if locked_team in (a["team"], b["team"]) else model_pick_team
         grading_winner = grading_locks.get(gid)
         is_graded = grading_winner in (a["team"], b["team"])
@@ -2761,6 +2857,8 @@ def generate_bracket_picks(bracket, config=DEFAULT_CONFIG, upset_aggression=0.0,
         pd["venue_city"] = champ_city
         picks.append(pd)
         champion = pick_team["team"]
+
+    grade_picks(picks, grading_locks)
 
     final_four = []
     for r_a, r_b in ff_pairs:

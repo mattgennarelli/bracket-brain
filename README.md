@@ -36,8 +36,8 @@ python3 scripts/verify_claims.py
 - Interactive bracket: click a team to lock your pick, then re-simulate the rest
 - Win probability, projected spread and score, and a Lock / Strong / Lean / Toss-up tier for every game
 - Matchup breakdown showing how much each factor moved the margin, with injury what-ifs
-- Past years graded against what really happened, round by round
-- "Chaos" slider that shifts close calls toward upsets (a heuristic; it does not change the probabilities)
+- Past years graded against what really happened: a pick counts only if that team won a game in that round
+- Simulate plays a new random tournament from the win probabilities; the "Chaos" slider adds upsets on top (a heuristic; it does not change the probabilities). Reset returns to the model's own picks
 - Optional Claude-written matchup notes when generating brackets offline (the live site makes no paid API calls)
 
 ## How it works
@@ -48,6 +48,8 @@ Data comes from Bart Torvik, EvanMiya, ESPN, Sports-Reference, [danvk/march-madn
 
 ## Known limitations
 
+- Tempo: for 2008-2022 the model uses a placeholder of 67.5 possessions for every team, although each team's raw tempo is in the data. The page shows the raw figure; the model does not read it. Rerunning those 14 years with raw tempo changes 10 of 882 picks and one champion (2015: Kentucky to Villanova).
+- No real points-per-game data, so it is not shown. The `ppg` and `opp_ppg` columns hold free-throw percentages in some seasons and estimates in others. The model does not use them.
 - Each year is only 63 games, so single-year scores are noisy.
 - Accuracy falls in the middle rounds (about 78% in the Round of 64, 68% in the Elite 8). Final Four and title games are too few (36 and 18) to read anything into.
 - It is a favorite-picking model with a selective upset call, not an upset hunter.
@@ -60,6 +62,8 @@ python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn api:app --reload        # http://localhost:8000
 pytest tests/
+# tests/test_browser.py drives the page in Google Chrome; it is skipped unless you
+# pip install -r requirements-browser.txt
 ```
 
 ## Deployment
