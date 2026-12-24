@@ -71,7 +71,7 @@ The same page runs two ways:
 
 | Variable (API server) | Purpose |
 |---|---|
-| `INJURY_ADMIN_TOKEN` | Enables `POST /injuries/{year}/update` for requests sending `Authorization: Bearer <token>`. Unset, all writes are refused. |
+| `INJURY_ADMIN_TOKEN` | Enables `POST /injuries/{year}/update` for requests sending `Authorization: Bearer <token>`. Unset, all writes are refused. Writes also need `data/torvik_YYYY.json`, which is not in the repo, so hosted deploys refuse them. |
 | `ALLOWED_ORIGINS` | Extra comma-separated origins allowed to call the API. `https://bracketbrain.matthewgennarelli.com` and localhost are always allowed. |
 
 Set `BB_API_BASE` when building the static site to point it at a different API.

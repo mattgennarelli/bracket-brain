@@ -31,6 +31,7 @@ def temp_data(tmp_path, monkeypatch):
     """Point the API at a throwaway data dir so no test can touch real data."""
     shutil.copy(os.path.join(ROOT, "data", "bracket_2026.json"), tmp_path)
     (tmp_path / "injuries_2026.json").write_text("{}")
+    (tmp_path / "torvik_2026.json").write_text("[]")
     monkeypatch.setattr(api, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(api, "build_merged_teams", lambda *a, **k: None)
     return tmp_path
@@ -84,6 +85,25 @@ def test_injury_write_rejects_bad_status_and_unknown_year(temp_data, monkeypatch
     missing = client.post("/injuries/1234/update?team=Duke&player=X&status=out", headers=auth)
     assert missing.status_code == 404
     assert not (temp_data / "injuries_1234.json").exists()
+
+
+def test_injury_write_refused_without_ratings_file(temp_data, monkeypatch):
+    monkeypatch.setenv("INJURY_ADMIN_TOKEN", "s3cret")
+    (temp_data / "torvik_2026.json").unlink()
+    r = client.post(UPDATE, headers={"Authorization": "Bearer s3cret"})
+    assert r.status_code == 503
+    assert _stored(temp_data) == {}
+
+
+def test_injury_rebuild_exit_is_reported(temp_data, monkeypatch):
+    def exits(*args, **kwargs):
+        raise SystemExit(1)
+
+    monkeypatch.setenv("INJURY_ADMIN_TOKEN", "s3cret")
+    monkeypatch.setattr(api, "build_merged_teams", exits)
+    r = client.post(UPDATE, headers={"Authorization": "Bearer s3cret"})
+    assert r.status_code == 500
+    assert "rebuild failed" in r.json()["detail"]
 
 
 def test_debug_route_removed():

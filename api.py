@@ -1067,6 +1067,10 @@ def update_injury(
         raise HTTPException(status_code=422, detail=f"status must be one of {sorted(_INJURY_STATUSES)}")
     if year not in _available_years():
         raise HTTPException(status_code=404, detail=f"No bracket found for {year}")
+    # The teams rebuild below needs the raw ratings file, which is gitignored and so
+    # absent from deploys. Refuse before writing, so nothing is left half-applied.
+    if not os.path.isfile(os.path.join(DATA_DIR, f"torvik_{year}.json")):
+        raise HTTPException(status_code=503, detail=f"Cannot apply injuries here: torvik_{year}.json is missing.")
     path = os.path.join(DATA_DIR, f"injuries_{year}.json")
     if os.path.isfile(path):
         with open(path) as f:
@@ -1140,7 +1144,7 @@ def update_injury(
     try:
         build_merged_teams(year, skip_torvik_fetch=True)
         _cache.clear()
-    except Exception as exc:
+    except (Exception, SystemExit) as exc:  # build_merged_teams calls sys.exit on bad input
         raise HTTPException(status_code=500, detail=f"Injury updated, but teams rebuild failed: {exc}")
 
     return {"ok": True, "team": team, "action": action, "injuries": injuries}
