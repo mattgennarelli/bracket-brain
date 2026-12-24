@@ -1,3 +1,6 @@
+NOTE (added 2026-12-24): these scores are IN-SAMPLE, despite the "CROSS-VALIDATED" / "CV"
+labels below. Nothing was refit per year, and team ratings are end-of-season.
+
 Loading data...
 
 ────────────────────────────────────────────────────────────────────────

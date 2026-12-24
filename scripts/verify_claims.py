@@ -26,7 +26,7 @@ from scripts.calibrate import build_game_pairs, load_all_teams, load_results, sc
 
 CONFIGS = {
     "deployed (trained on 2008-2026)": "calibrated_config.json",
-    "holdout (trained on 2008-2025)": "calibrated_config_holdout2026.json",
+    "earlier fit (final step 2008-2025)": "calibrated_config_holdout2026.json",
 }
 
 

@@ -141,7 +141,7 @@ Produces `data/results_all.json` with 1,134 games (18 tournament years, 2020 exc
 python scripts/calibrate.py
 ```
 
-Fits `ModelConfig` parameters to minimize Brier score and saves `data/calibrated_config.json`. The script calls its default mode cross-validation; see [Results](#results) for why its scores are not out-of-sample. `data/calibrated_config_holdout2026.json` is the earlier fit whose final step used 2008–2025 only.
+Fits `ModelConfig` parameters to minimize Brier score and saves `data/calibrated_config.json`. Its default mode scores one shared parameter set year by year, so its scores are in-sample; see [Results](#results). `data/calibrated_config_holdout2026.json` is the earlier fit whose final step used 2008–2025 only.
 
 ### Backtest
 

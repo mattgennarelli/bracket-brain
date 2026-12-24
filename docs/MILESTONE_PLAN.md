@@ -1,5 +1,8 @@
 # Bracket Brain — Milestone Plan
 
+> Note (2026-12-24): "CV Brier" in this plan is an in-sample score. Parameters are not refit
+> per year, and team ratings are end-of-season.
+
 > Addresses open items from calibration/benchmark work and outlines implementation roadmap.
 
 ---

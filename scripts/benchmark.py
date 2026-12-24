@@ -1,15 +1,16 @@
 """
-benchmark.py — Compare prediction models on held-out tournament data.
+benchmark.py — Compare prediction models year by year on past tournaments.
 
 Baselines:
   seed-only     Always pick lower seed number; win_prob proportional to seed gap
   efficiency    Predict based on adj_o - adj_d differential only (no extras)
   full          Full calibrated model (calibrated_config.json)
 
-Uses walk-forward CV: for each test year, train baseline efficiency model on
-years before it and evaluate on that year alone. Reports Brier, accuracy,
-per-round breakdown, and bracket-quality metrics (champion rank, champion %,
-FF hit rate in top-8).
+Scores are IN-SAMPLE, not cross-validation: nothing is refit per year, the full
+model's parameters were fit on these games, and team ratings are end-of-season.
+Reports Brier, accuracy, per-round breakdown, and bracket-quality metrics
+(champion rank, champion %, FF hit rate in top-8). The "cv_summary" key in
+benchmark_results.json is a historical name kept for compatibility.
 
 Usage:
   python scripts/benchmark.py
@@ -316,12 +317,12 @@ def print_comparison(year, results_by_model):
 
 
 def print_cv_summary(cv_results, bracket_quality_by_year=None):
-    """Print cross-validated summary table across years."""
+    """Print the summary table across years (in-sample)."""
     print(f"\n{'=' * 72}")
-    print(f"  CROSS-VALIDATED SUMMARY")
+    print(f"  SUMMARY BY YEAR (IN-SAMPLE)")
     print(f"{'=' * 72}")
     models = list(cv_results[list(cv_results.keys())[0]].keys())
-    print(f"  {'Model':25s}  {'CV Brier':>10s}  {'CV Accuracy':>12s}  {'vs Seed':>10s}  {'vs Eff':>10s}")
+    print(f"  {'Model':25s}  {'Brier':>10s}  {'Accuracy':>12s}  {'vs Seed':>10s}  {'vs Eff':>10s}")
     print(f"  {'─' * 25}  {'─' * 10}  {'─' * 12}  {'─' * 10}  {'─' * 10}")
 
     model_avgs = {}

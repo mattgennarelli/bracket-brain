@@ -5,17 +5,19 @@ Loads results_all.json + teams_merged_YYYY.json for each year, runs
 predict_game for every historical matchup, and optimizes ModelConfig
 parameters to minimize Brier score.
 
-Uses walk-forward cross-validation: train on years N-k, test on year N.
+The default mode scores one shared parameter set year by year. It does not refit
+per year, so those scores are IN-SAMPLE, not cross-validation. Team ratings are also
+end-of-season, so they include the games being predicted.
 Drops params with |calibrated - default| < 0.05 across folds; target ≤ 12 params.
 
 Output: data/calibrated_config.json
 
 Usage:
-  python scripts/calibrate.py                # optimize + report (walk-forward, CV-based)
+  python scripts/calibrate.py                # optimize + report (mean of per-year scores, in-sample)
   python scripts/calibrate.py --report-only   # just score current params
   python scripts/calibrate.py --phase2-only   # optimize only Phase 2 + upset params (fast)
   python scripts/calibrate.py --priors-only   # optimize only coach + pedigree weights (very fast)
-  python scripts/calibrate.py --holdout 2025  # hold out 2025 for final eval
+  python scripts/calibrate.py --holdout 2025  # print a separate 2025 score (2025 is NOT removed from fitting)
   python scripts/calibrate.py --exclude-years 2008,2009  # exclude years for data validation
   python scripts/calibrate.py --min-floor 0.1  # M1.1: force possession/conf >= 0.1
   python scripts/calibrate.py --objective brier  # brier|logloss|brier+f4|brier-acc|brier-close|brier-upset|composite
@@ -920,7 +922,7 @@ def calibrate_priors_only(pairs, objective_name="brier", maxiter=60, popsize=12,
 
 def _compute_cv_score(pairs_by_year, param_spec, x, objective_name, test_years, baseline_acc_ref,
                       games=None, brier_f4_weights=(0.6, 0.4), reg_lambda=0.0):
-    """Evaluate param vector x on walk-forward CV. Returns (score, cv_brier).
+    """Score param vector x on each test year. No per-year refit, so in-sample. Returns (score, mean_brier).
     Lower is better.
     For objective brier+f4: score = w1*cv_brier + w2*bracket_quality_penalty.
     """
@@ -958,7 +960,8 @@ def _compute_cv_score(pairs_by_year, param_spec, x, objective_name, test_years, 
 def calibrate_walk_forward(pairs, objective_name="brier", maxiter=100, popsize=16, seed=42,
                           use_cv_objective=True, early_stop_iter=0, min_floor=0.0,
                           games=None, brier_f4_weights=(0.6, 0.4), reg_lambda=0.0):
-    """Walk-forward: optimize to minimize CV Brier (or train Brier if use_cv_objective=False).
+    """Minimize the mean per-year Brier (in-sample). With use_cv_objective=False, refit on
+    earlier years for each test year instead.
     Reduce params; return final config.
     If min_floor > 0, apply as lower bound for possession_edge_max_bonus and conf_rating_max_bonus.
     """
@@ -967,7 +970,7 @@ def calibrate_walk_forward(pairs, objective_name="brier", maxiter=100, popsize=1
     pairs_by_year = _pairs_by_year(pairs)
     years = sorted(pairs_by_year.keys())
     if len(years) < 3:
-        print("  Not enough years for walk-forward; falling back to single calibration.")
+        print("  Not enough years for per-year scoring; falling back to single calibration.")
         return calibrate_single(pairs, PARAM_SPEC, objective_name, maxiter, popsize, seed, min_floor=min_floor, reg_lambda=reg_lambda)
 
     partial_years = set(partial_years_from_pairs(pairs))
@@ -1000,17 +1003,17 @@ def calibrate_walk_forward(pairs, objective_name="brier", maxiter=100, popsize=1
                 best_score[0] = score
                 best_brier[0] = cv_brier
                 if eval_count[0] % 25 == 0:
-                    print(f"  [{eval_count[0]}] Best CV score: {best_score[0]:.5f}  CV Brier={cv_brier:.4f}")
+                    print(f"  [{eval_count[0]}] Best score: {best_score[0]:.5f}  mean yearly Brier={cv_brier:.4f}")
             return score
 
-        print(f"\n--- CV-based optimization: {len(test_years)} folds, objective={objective_name} ---")
+        print(f"\n--- Per-year optimization: {len(test_years)} years, objective={objective_name} ---")
         result = differential_evolution(
             objective, bounds, seed=seed, maxiter=maxiter, tol=1e-6, popsize=popsize,
             mutation=(0.5, 1.5), recombination=0.8
         )
         optimized = {name: round(float(result.x[i]), 4) for i, (name, _, _) in enumerate(PARAM_SPEC)}
         cv_brier = best_brier[0]
-        print(f"\n  Cross-validated Brier: {cv_brier:.4f}  ← honest out-of-sample estimate")
+        print(f"\n  Mean yearly Brier: {cv_brier:.4f}  (in-sample: same params fit on these years)")
     else:
         # Legacy: per-fold train optimization
         fold_results = []
@@ -1029,7 +1032,7 @@ def calibrate_walk_forward(pairs, objective_name="brier", maxiter=100, popsize=1
 
         fold_briers = [b for _, _, b in fold_results]
         cv_brier = sum(fold_briers) / len(fold_briers)
-        print(f"\n  Cross-validated Brier (avg of {len(fold_briers)} folds): {cv_brier:.4f}")
+        print(f"\n  Walk-forward Brier, refit per year (avg of {len(fold_briers)} folds): {cv_brier:.4f}")
 
         # Merge fold opts: use median or mean per param (simplified: use last fold's opt)
         optimized = dict(fold_results[-1][1]) if fold_results else {}
@@ -1249,7 +1252,7 @@ def main():
             holdout_pairs = [p for p in pairs if p[4] == holdout_year]
             if holdout_pairs:
                 holdout_metrics = score_model(holdout_pairs, baseline_config)
-                print_report(holdout_metrics, f"HELD-OUT {holdout_year}")
+                print_report(holdout_metrics, f"{holdout_year} ONLY (not held out: config may have been fit on it)")
         if save_report_path:
             save_report(save_report_path, default_metrics)
         return
@@ -1336,13 +1339,13 @@ def main():
     print_report(opt_metrics, label)
 
     # NOTE: --holdout eval uses the final model which WAS trained on holdout_year data.
-    # The honest out-of-sample estimate is the cross-validated Brier printed above.
+    # Nothing printed by this script is an out-of-sample estimate in the default mode.
     if holdout_year:
         holdout_pairs = [p for p in pairs if p[4] == holdout_year]
         if holdout_pairs:
             holdout_metrics = score_model(holdout_pairs, opt_config)
             print_report(holdout_metrics, f"IN-SAMPLE CHECK: {holdout_year} (NOTE: model trained on this data)")
-            print(f"  WARNING: This is NOT a true holdout — use CV Brier above for honest estimate.")
+            print(f"  WARNING: This is NOT a true holdout. No score above is out-of-sample.")
 
     # Improvement summary
     brier_delta = default_metrics["brier_score"] - opt_metrics["brier_score"]
