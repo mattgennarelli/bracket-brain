@@ -133,7 +133,7 @@ Analysis is cached in `data/analysis_cache_YYYY.json` to avoid redundant API cal
 python scripts/extract_results.py    # downloads 2008-2026 results (danvk + Sports-Reference)
 ```
 
-Produces `data/results_all.json` with 1,134 games (18 tournament years, 2020 excluded) including teams, seeds, scores, winners, margins, and upset flags. The deployed calibration trains on all 1,134 games, including the most recent complete year; see Methodology above for the separate development-time holdout evaluation.
+Produces `data/results_all.json` with 1,134 games (18 tournament years, 2020 excluded) including teams, seeds, scores, winners, margins, and upset flags. The deployed calibration trains on all 1,134 games, including the most recent complete year.
 
 ### Calibrate model parameters
 
