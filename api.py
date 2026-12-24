@@ -51,6 +51,7 @@ from engine import (
 )
 from espn_scores import fetch_espn_scoreboard
 from scripts.fetch_data import build_merged_teams
+from scripts.scores_format import scores_from_results
 
 # Cache TTL: 1 hour — avoids stale Render cache on redeploy
 CACHE_TTL_SECONDS = 3600
@@ -423,42 +424,13 @@ def _resolve_tournament_team(team_map: Dict[str, str], *names: str) -> Optional[
     return None
 
 
-def _build_bracket_scores_from_results(results_games: list[dict]) -> dict:
-    """Build the scores response straight from results_{year}.json games -- zero
-    network calls, zero team-name resolution. Used whenever a year's tournament is
-    fully recorded (all 63 games), which is true for every year in this deployment.
-    ESPN's live scoreboard is only needed for a genuinely in-progress season."""
-    result = {"scores": {}}
-    for game in results_games:
-        team_a, team_b = game.get("team_a"), game.get("team_b")
-        if not team_a or not team_b:
-            continue
-        try:
-            round_of = int(game.get("round"))
-        except (TypeError, ValueError):
-            continue
-        rec = {
-            "team_a": team_a, "team_b": team_b,
-            "score_a": game.get("score_a"), "score_b": game.get("score_b"),
-            "scheduled_at": None, "completed": True,
-            "status_detail": "Final", "display_clock": "", "period": 0,
-            "round_of": round_of,
-        }
-        result["scores"][f"{team_a}|{team_b}"] = rec
-        result["scores"][f"{team_b}|{team_a}"] = {
-            **rec, "team_a": team_b, "team_b": team_a,
-            "score_a": game.get("score_b"), "score_b": game.get("score_a"),
-        }
-    return result
-
-
 def _build_bracket_scores_result(year: int, days: int = 21) -> dict:
     # A fully recorded year never needs a live ESPN fetch -- this used to be the
     # dominant cost on this route: up to days+1 sequential ESPN HTTP calls, redone
     # every 90 seconds, for a tournament that ended long ago.
     results_games = _load_results_games(year)
     if len(results_games) >= 63:
-        return _build_bracket_scores_from_results(results_games)
+        return scores_from_results(results_games)
 
     team_map = _tournament_team_map(year)
     if not team_map:
@@ -1262,7 +1234,7 @@ def get_bracket_scores(request: Request, year: int, days: int = Query(default=21
         return _static_json_response(cached)
     results_games = _load_results_games(year)
     if len(results_games) >= 63:
-        cached = _build_bracket_scores_from_results(results_games)
+        cached = scores_from_results(results_games)
         _static_artifact_cache[f"scores_{year}"] = cached
         return _static_json_response(cached)
 

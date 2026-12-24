@@ -169,7 +169,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 .ap-header h3 { font-size:.95rem; font-weight:800; margin:0 30px 4px 0; line-height:1.3; }
 .ap-header .ap-round { font-size:.68rem; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; font-weight:600; }
 .ap-body { padding:16px 20px 20px; }
-.close-btn { position:absolute; top:14px; right:16px; background:none; border:none;
+.close-btn { position:absolute; z-index:2; top:14px; right:16px; background:none; border:none;
   color:var(--muted); font-size:1.4rem; cursor:pointer; line-height:1; padding:2px 4px; border-radius:4px; }
 .close-btn:hover { color:var(--text); background:var(--surface2); }
 .conf-badge { display:inline-flex; align-items:center; padding:2px 8px; border-radius:4px;
@@ -491,7 +491,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 </div>
 
 <div class="cold-banner" id="cold-banner">
-  <span>⏳ Server warming up… usually takes 20–30s on first visit.</span>
+  <span>⏳ Starting the simulator, about 15 seconds. The bracket stays usable.</span>
   <div class="cold-progress"><div class="cold-bar" id="cold-bar"></div></div>
 </div>
 
@@ -579,7 +579,12 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 </div>
 
 <script>
-const API = ''; // empty = same origin; set to 'http://localhost:8000' for dev
+// Served by the FastAPI app, BB_CONFIG is undefined and everything is same-origin.
+// The static build (scripts/build_static.py) sets it: reads come from files under
+// /data, and only interactive features call the API, which may be asleep.
+const CONFIG = window.BB_CONFIG || {};
+const API = CONFIG.apiBase || '';
+const STATIC_SITE = !!CONFIG.staticData;
 
 // ---------------------------------------------------------------------------
 // Security helpers
@@ -609,6 +614,7 @@ let bracketState = {};
 let bracketScores = {};
 let upsetAggression = 0.0;
 let _simTimer = null;
+let _bracketScoresInterval = null;
 let currentYear = null;
 let BAD_STATS = { adj_o: 85, adj_d: 112, adj_tempo: 64, seed: 16 };
 let _activeAnalysisGameId = null;
@@ -642,13 +648,88 @@ function showError(msg) {
   setTimeout(() => el.classList.remove('show'), 6000);
 }
 
-async function apiFetch(path) {
-  const r = await fetch(API + path);
+// Static site only: which file answers this API path? null = needs the live API.
+function _staticFileFor(path) {
+  if (path === '/health') return '/data/health.json';
+  let m = path.match(/^\/bracket\/(\d{4})\?upset_aggression=0\.00$/);
+  if (m) return `/data/bracket/${m[1]}.json`;
+  m = path.match(/^\/bracket\/(\d{4})\/(actual|scores)$/);
+  if (m) return `/data/${m[2]}/${m[1]}.json`;
+  m = path.match(/^\/bracket\/(\d{4})\/monte-carlo\?sims=10000$/);
+  if (m) return `/data/monte-carlo/${m[1]}.json`;
+  return null;
+}
+
+// The free API instance sleeps when idle; waking it takes a while.
+const API_IDLE_MS = 10 * 60 * 1000;
+const API_WAKE_TIMEOUT_MS = 90 * 1000;
+let _apiLastOk = 0;
+let _apiWaking = null;
+let _apiWaiters = 0;
+
+function apiIsWarm() {
+  return !STATIC_SITE || Date.now() - _apiLastOk < API_IDLE_MS;
+}
+
+function wakeApi() {
+  if (apiIsWarm()) return Promise.resolve();
+  if (!_apiWaking) {
+    _apiWaking = (async () => {
+      const deadline = Date.now() + API_WAKE_TIMEOUT_MS;
+      while (Date.now() < deadline) {
+        const abort = new AbortController();
+        const timer = setTimeout(() => abort.abort(), 20000);
+        try {
+          const r = await fetch(API + '/health', { signal: abort.signal });
+          if (r.ok) { _apiLastOk = Date.now(); return; }
+        } catch (e) { /* still waking */ } finally { clearTimeout(timer); }
+        await new Promise(res => setTimeout(res, 2000));
+      }
+      throw new Error('The simulator is not responding. Try again in a minute.');
+    })().finally(() => { _apiWaking = null; });
+  }
+  return _apiWaking;
+}
+
+// Wait for the API on behalf of something the visitor clicked, saying so.
+async function waitForApi() {
+  if (apiIsWarm()) return;
+  const banner = document.getElementById('cold-banner');
+  _apiWaiters += 1;
+  banner.classList.add('show');
+  try {
+    await wakeApi();
+  } finally {
+    _apiWaiters -= 1;
+    if (!_apiWaiters) banner.classList.remove('show');
+  }
+}
+
+async function apiRequest(path, options) {
+  await waitForApi();
+  const r = await fetch(API + path, options);
   if (!r.ok) {
     const err = await r.json().catch(() => ({ detail: r.statusText }));
-    throw new Error(err.detail || r.statusText);
+    throw new Error(typeof err.detail === 'string' ? err.detail : (r.statusText || `HTTP ${r.status}`));
   }
+  _apiLastOk = Date.now();
   return r.json();
+}
+
+async function apiFetch(path) {
+  const file = STATIC_SITE ? _staticFileFor(path) : null;
+  if (file) {
+    const r = await fetch(file).catch(() => null);
+    if (r && r.ok) return r.json();
+    // A year with no static file (e.g. a tournament in progress) uses the API.
+  }
+  return apiRequest(path);
+}
+
+// The full-screen spinner must not cover the bracket while the API wakes.
+function showBusy(msg) {
+  if (apiIsWarm()) showLoading(msg);
+  else document.getElementById('sim-btn').disabled = true;
 }
 
 function _lookupBracketScore(teamA, teamB) {
@@ -816,6 +897,9 @@ async function loadBracketScores(year, silent = false) {
 
 function _startBracketScoresPoll(year) {
   if (_bracketScoresInterval) clearInterval(_bracketScoresInterval);
+  // Nothing to poll once every recorded game is final.
+  const games = Object.values(bracketScores);
+  if (games.length && games.every(g => g.completed)) return;
   _bracketScoresInterval = setInterval(async () => {
     if (!document.getElementById('tab-bracket')?.classList?.contains('active')) return;
     await loadBracketScores(year, true);
@@ -828,8 +912,11 @@ function _startBracketScoresPoll(year) {
 async function init() {
   showLoading('Connecting...');
 
-  // Cold-start detection: if health endpoint takes > 3s, show warm-up banner
-  let coldTimer = setTimeout(() => {
+  // Static site: wake the API quietly now so it is likely ready by the first click.
+  if (STATIC_SITE) wakeApi().catch(() => {});
+
+  // Served by the API itself: if health takes > 3s, show the warm-up banner
+  let coldTimer = STATIC_SITE ? null : setTimeout(() => {
     document.getElementById('cold-banner').classList.add('show');
   }, 3000);
 
@@ -888,26 +975,30 @@ async function loadYear(year) {
 // ---------------------------------------------------------------------------
 // Fetch bracket picks from API (chaos slider / simulate button)
 // ---------------------------------------------------------------------------
+let _simSeq = 0;
 async function fetchBracket() {
   if (!currentYear) return;
-  showLoading('Simulating...');
+  const seq = ++_simSeq, year = currentYear;
+  showBusy('Simulating...');
   // Clear analyze cache since we're getting fresh server-side predictions
   for (const k in _analyzeCache) delete _analyzeCache[k];
   try {
+    await waitForApi();
+    // Picks can change while the API wakes, so read them only now; a newer
+    // click or a year change makes this request obsolete.
+    if (seq !== _simSeq || year !== currentYear) return;
     const hasLocked = Object.keys(lockedPicks).length > 0;
     let data;
     if (hasLocked) {
-      data = await fetch(API + `/bracket/${currentYear}/simulate`, {
+      data = await apiRequest(`/bracket/${year}/simulate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           upset_aggression: upsetAggression,
           locked_picks: lockedPicks,
         }),
-      }).then(r => {
-        if (!r.ok) throw new Error(r.statusText || 'Simulate failed');
-        return r.json();
       });
+      if (seq !== _simSeq || year !== currentYear) return;
       // Preserve locked picks; applyPicksFromServer will merge with simPicks
       simPicks = {};
       ingestPicks(data.picks.picks, data.picks.champion, data.ff_pairs, data.quadrant_order);
@@ -915,7 +1006,8 @@ async function fetchBracket() {
     } else {
       lockedPicks = {};
       simPicks = {};
-      data = await apiFetch(`/bracket/${currentYear}?upset_aggression=${upsetAggression.toFixed(2)}&live=true`);
+      data = await apiFetch(`/bracket/${year}?upset_aggression=${upsetAggression.toFixed(2)}&live=true`);
+      if (seq !== _simSeq || year !== currentYear) return;
       ingestPicks(data.picks.picks, data.picks.champion, data.ff_pairs, data.quadrant_order);
       applyPicksFromServer();
     }
@@ -923,9 +1015,9 @@ async function fetchBracket() {
     updateSimButtonLabel();
     if (currentYear) loadBracketScores(currentYear, true);
   } catch (e) {
-    showError('Simulation failed: ' + e.message);
+    if (seq === _simSeq) showError('Simulation failed: ' + e.message);
   } finally {
-    hideLoading();
+    if (seq === _simSeq) hideLoading();
   }
 }
 
@@ -1158,8 +1250,9 @@ const _analyzeCache = {};
 // After recomputeBracket, fetch real predictions for any novel matchups
 // that fell back to seedWinProb. Updates bracketState + DOM when responses arrive.
 let _enrichRunning = false;
+let _enrichAgain = false;
 async function enrichNovelMatchups() {
-  if (_enrichRunning) return; // prevent concurrent mutation
+  if (_enrichRunning) { _enrichAgain = true; return; } // prevent concurrent mutation
   _enrichRunning = true;
   try {
   const promises = [];
@@ -1201,8 +1294,12 @@ async function enrichNovelMatchups() {
         const flipped = data.team_a !== st.teamA;
         const probA = flipped ? (1 - (data.win_prob_a ?? 0.5)) : (data.win_prob_a ?? 0.5);
         const margin = data.projected_spread || 0;
-        st.probA = probA;
-        st.margin = margin;
+        // The bracket may have been rebuilt while this request was waiting.
+        const now = bracketState[gid];
+        if (now && now.teamA === st.teamA && now.teamB === st.teamB) {
+          now.probA = probA;
+          now.margin = margin;
+        }
         // Cache in _analyzeCache only — do NOT mutate PICKS array
         data.game_id = gid;
         _analyzeCache[cacheKey] = { probA, margin, data };
@@ -1213,7 +1310,10 @@ async function enrichNovelMatchups() {
     await Promise.all(promises);
     renderBracket(); // re-render with real probabilities
   }
-  } finally { _enrichRunning = false; }
+  } finally {
+    _enrichRunning = false;
+    if (_enrichAgain) { _enrichAgain = false; enrichNovelMatchups(); }
+  }
 }
 
 // Returns the MODEL's win probability for teamName based on pick p.
@@ -1554,24 +1654,29 @@ function clearDownstream(gameId, oldWinner) {
 
 async function resetPicks() {
   lockedPicks = {}; simPicks = {};
+  _syncHash(); // otherwise a shared-link hash would restore the old locks
   if (!currentYear) { recomputeBracket(); return; }
-  showLoading('Resetting...');
+  // At 0% chaos the unlocked model bracket is the precomputed one: no API needed.
+  if (STATIC_SITE && upsetAggression === 0) { _simSeq++; await loadYear(currentYear); updateSimButtonLabel(); return; }
+  const seq = ++_simSeq, year = currentYear;
+  showBusy('Resetting...');
   for (const k in _analyzeCache) delete _analyzeCache[k];
   try {
     // Re-fetch clean model picks live -- clearing lockedPicks/simPicks alone isn't
     // enough, since PICKS may still hold a previous /simulate response baked with
     // the locks we're now discarding. Reset must go back to the server's own
     // unlocked picks at the current chaos level, not just clear override maps.
-    const data = await apiFetch(`/bracket/${currentYear}?upset_aggression=${upsetAggression.toFixed(2)}&live=true`);
+    const data = await apiFetch(`/bracket/${year}?upset_aggression=${upsetAggression.toFixed(2)}&live=true`);
+    if (seq !== _simSeq || year !== currentYear) return;
     ingestPicks(data.picks.picks, data.picks.champion, data.ff_pairs, data.quadrant_order);
     applyPicksFromServer();
     renderBracket();
     updateSimButtonLabel();
     loadBracketScores(currentYear, true);
   } catch (e) {
-    showError('Reset failed: ' + e.message);
+    if (seq === _simSeq) showError('Reset failed: ' + e.message);
   } finally {
-    hideLoading();
+    if (seq === _simSeq) hideLoading();
   }
 }
 
@@ -1669,6 +1774,7 @@ function buildFinalFourHTML(opts = {}) {
 // ---------------------------------------------------------------------------
 // Analysis panel
 // ---------------------------------------------------------------------------
+let _analysisSeq = 0;
 async function showAnalysis(gameId) {
   const st = bracketState[gameId];
   if (!st || !st.teamA || !st.teamB) return;
@@ -1698,14 +1804,18 @@ async function showAnalysis(gameId) {
   }
   const analyzeUrl = `/analyze?team_a=${encodeURIComponent(st.teamA)}&team_b=${encodeURIComponent(st.teamB)}&year=${currentYear || 2026}${seedParams}${regionParam}${roundParam}`;
 
-  content.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted)">Loading analysis...</div>';
+  const loadingText = apiIsWarm() ? 'Loading analysis...' : 'Starting the simulator, about 15 seconds';
+  content.innerHTML = `<div style="padding:20px;text-align:center;color:var(--muted)">${loadingText}</div>`;
   panel.classList.add('show');
   overlay.classList.add('show');
+  const seq = ++_analysisSeq;
   try {
     orig = await apiFetch(analyzeUrl);
   } catch (e) {
-    orig = { insight: 'Could not load analysis for this matchup.', stats_a: {}, stats_b: {}, factors_a: {}, factors_b: {}, key_factors: [] };
+    orig = { insight: 'Could not load analysis for this matchup. ' + e.message, stats_a: {}, stats_b: {}, factors_a: {}, factors_b: {}, key_factors: [] };
   }
+  // Closed, or another matchup opened, while we were waiting.
+  if (seq !== _analysisSeq || _activeAnalysisGameId !== gameId) return;
 
   // Normalise so display order (st.teamA left, st.teamB right) matches API response
   const flipped = orig && orig.team_a !== st.teamA;

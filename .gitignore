@@ -62,3 +62,6 @@ output/
 
 # Claude
 .claude/
+
+# Static site build (python3 scripts/build_static.py)
+site/
