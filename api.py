@@ -95,6 +95,10 @@ _static_artifact_cache: dict = {}
 # and re-serve without ever reaching this (CPU-constrained, free-tier) origin.
 _STATIC_CACHE_CONTROL = "public, max-age=3600"
 
+# Set by api/index.py on Vercel, where the filesystem is read-only and a
+# different proxy sits in front of the app.
+SERVERLESS = os.environ.get("BRACKET_BRAIN_SERVERLESS") == "1"
+
 
 def _static_json_response(data: dict) -> JSONResponse:
     return JSONResponse(content=data, headers={"Cache-Control": _STATIC_CACHE_CONTROL})
@@ -195,6 +199,13 @@ _mc_lock = threading.Lock()
 
 
 def _client_ip(request: Request) -> str:
+    if SERVERLESS:
+        # Vercel sets X-Forwarded-For itself. It passes CF-Connecting-IP through
+        # from the client, so trusting that here would let anyone dodge limits.
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
+        return request.client.host if request.client else "unknown"
     # Behind Render, request.client is the proxy. Cloudflare (in front of
     # Render) sets CF-Connecting-IP and overwrites any client-supplied value.
     forwarded = request.headers.get("cf-connecting-ip")
@@ -1062,6 +1073,8 @@ def update_injury(
       POST /injuries/2026/update?team=Duke&player=Patrick Ngongba&status=out
       POST /injuries/2026/update?team=UCLA&player=Donovan Dent&status=healthy
     """
+    if SERVERLESS:
+        raise HTTPException(status_code=503, detail="Injury updates are disabled on this server.")
     _require_admin(authorization)
     if status.lower() not in _INJURY_STATUSES:
         raise HTTPException(status_code=422, detail=f"status must be one of {sorted(_INJURY_STATUSES)}")

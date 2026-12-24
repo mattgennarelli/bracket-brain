@@ -64,17 +64,19 @@ pytest tests/
 
 ## Deployment
 
-The same page runs two ways:
+The same code runs two ways:
 
-- **All in one** (current demo): the FastAPI app serves the page and the API (`Dockerfile`, `render.yaml`).
-- **Static site + API**: `python3 scripts/build_static.py` writes `site/`, which holds the page, default brackets, actual results, odds and benchmark as files. Only re-simulation, matchup analysis and injury what-ifs call the API. `vercel.json` builds this.
+- **Render / Docker** (current demo): the FastAPI app serves the page and the API (`Dockerfile`, `render.yaml`).
+- **Vercel**: `python3 scripts/build_static.py` writes `site/`, which holds the page, default brackets, actual results, odds and benchmark as files. The FastAPI app runs as one Python function (`api/index.py`) on the same domain for re-simulation, matchup analysis and injury what-ifs. `vercel.json` sets up both; no environment variables are needed.
+
+On Vercel, injury writes are always refused, rate limits are counted per instance, and simulations are capped at 10,000. The function installs only `api/requirements.txt`, so live ESPN scores for a tournament still in progress are unavailable there (that needs `requests`).
 
 | Variable (API server) | Purpose |
 |---|---|
 | `INJURY_ADMIN_TOKEN` | Enables `POST /injuries/{year}/update` for requests sending `Authorization: Bearer <token>`. Unset, all writes are refused. Writes also need `data/torvik_YYYY.json`, which is not in the repo, so hosted deploys refuse them. |
 | `ALLOWED_ORIGINS` | Extra comma-separated origins allowed to call the API. `https://bracketbrain.matthewgennarelli.com` and localhost are always allowed. |
 
-Set `BB_API_BASE` when building the static site to point it at a different API.
+Set `BB_API_BASE` when building the static site to point it at an API on another host.
 
 ## Data Pipeline
 

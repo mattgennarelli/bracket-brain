@@ -1,0 +1,2 @@
+# Vercel function only. Render, Docker and CI use ../requirements.txt.
+fastapi==0.115.6

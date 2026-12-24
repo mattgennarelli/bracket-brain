@@ -65,3 +65,8 @@ output/
 
 # Static site build (python3 scripts/build_static.py)
 site/
+
+# Vercel CLI state, and files `vercel build` writes next to the function
+.vercel
+api/pyproject.toml
+api/uv.lock

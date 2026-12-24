@@ -582,7 +582,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sa
 <script>
 // Served by the FastAPI app, BB_CONFIG is undefined and everything is same-origin.
 // The static build (scripts/build_static.py) sets it: reads come from files under
-// /data, and only interactive features call the API, which may be asleep.
+// /data, and only interactive features call the API. That is the same origin
+// unless apiBase names another host, which may be asleep.
 const CONFIG = window.BB_CONFIG || {};
 const API = CONFIG.apiBase || '';
 const STATIC_SITE = !!CONFIG.staticData;
@@ -668,8 +669,9 @@ let _apiLastOk = 0;
 let _apiWaking = null;
 let _apiWaiters = 0;
 
+// Only a separately hosted API (apiBase set) needs waking.
 function apiIsWarm() {
-  return !STATIC_SITE || Date.now() - _apiLastOk < API_IDLE_MS;
+  return !STATIC_SITE || !API || Date.now() - _apiLastOk < API_IDLE_MS;
 }
 
 function wakeApi() {

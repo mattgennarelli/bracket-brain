@@ -3,5 +3,12 @@
   "framework": null,
   "installCommand": "echo 'no dependencies'",
   "buildCommand": "python3 scripts/build_static.py",
-  "outputDirectory": "site"
+  "outputDirectory": "site",
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 120,
+      "excludeFiles": "{.[^p]*,.*/**,{docs,tests,web,site,venv,out*}/**,**/__pycache__/**,data/{*.csv,coaches*,conf*,calibrated_*_*,*_new.json,*_projected.json,reliab*},scripts/{[^efs]*,fetch_[^d]*,ex*,se*,sy*,scr*,sources/**},*.{md,html,yaml},run.py,back*,Dock*,*.json}"
+    }
+  },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
 }

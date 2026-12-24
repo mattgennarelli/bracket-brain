@@ -3,7 +3,8 @@
 Build the static version of the site into site/ (deployed to Vercel).
 
 The page and every read-only response come from files; only interactive
-features call the API. Stdlib only, so the host needs no pip install.
+features call the API, on the same domain (api/index.py on Vercel). Stdlib
+only, so the build needs no pip install.
 
   python3 scripts/build_static.py
   BB_API_BASE=http://localhost:8000 python3 scripts/build_static.py
@@ -21,7 +22,7 @@ sys.path.insert(0, ROOT)
 
 from scripts.scores_format import scores_from_results
 
-DEFAULT_API_BASE = "https://bracket-brain.onrender.com"
+DEFAULT_API_BASE = ""  # same origin
 
 
 def _read(name):
