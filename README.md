@@ -1,49 +1,80 @@
 # Bracket Brain — March Madness Prediction Engine
 
-**Live demo: [bracket-brain.onrender.com](https://bracket-brain.onrender.com)**
+Fills out a complete 63-game NCAA tournament bracket, with a win probability, projected spread and factor-by-factor breakdown for every game, plus championship odds from 10,000 Monte Carlo simulations.
 
-A prediction engine that generates a complete 63-game NCAA tournament bracket — picks, projected spreads, win probabilities, and matchup analysis for every game — calibrated against 1,134 historical tournament games (2008–2026).
+**Live demo: [bracket-brain.onrender.com](https://bracket-brain.onrender.com)** (free hosting: the first visit after a quiet spell takes about 15 seconds)
 
-## Methodology
+![The 2026 bracket with the model's picks graded against real results](docs/screenshot.jpg)
 
-The model computes a win probability for each matchup from tempo-adjusted efficiency, schedule strength, coaching pedigree, and possession-level factors, then converts the projected margin to a probability via a Gaussian CDF blended with historical seed-performance priors.
+## Results
 
-Parameters are tuned with **leave-one-year-out cross-validated calibration**: each candidate parameter set is scored by averaging its Brier score across every tournament year held out in turn, and the search (`scipy.optimize.differential_evolution`) directly minimizes that cross-validated score rather than in-sample error. A true sequential walk-forward mode also exists (`scripts/calibrate.py --no-cv`, training strictly on prior years only) but is not the default and is not what produced the deployed model — the codebase's own docs mark it "legacy... may overfit." The config actually served is a final fit on **all 18 available years, including the most recent one (2026)** — the deployed model has seen every game in this range during training, this is not a held-out evaluation.
+Scored on every NCAA tournament game from 2008 to 2026 (1,134 games; no 2020 tournament). Lower Brier is better.
 
-**Brier score: 0.1606 · Accuracy: 76.2%** (1,134 games, 2008–2026, 2020 excluded — no tournament was played that year; this is the in-sample figure for the config actually deployed, not a cross-validated estimate on unseen data)
+| Model | Brier | Accuracy |
+|---|---|---|
+| Seed only (always take the better seed) | 0.1908 | 70.9% |
+| Efficiency only (one feature: adjusted efficiency margin) | 0.1662 | 74.7% |
+| **Full model (deployed)** | **0.1606** | **76.2%** |
 
-Against a pure seed-only baseline (always pick the better seed, probability from the historical seed-gap win rate) the model beats chalk by **+5.3 points of accuracy and a 15.8% lower Brier score**. Against a single-feature "adjusted-efficiency-differential-only" baseline (no seed, no coaching, no schedule strength, nothing but tempo-adjusted efficiency margin) the margin is much smaller — **+1.5 points of accuracy and a 3.4% lower Brier score** — most of the model's edge over chalk comes from efficiency data alone; the rest of the feature set adds a real but modest improvement on top of that.
+The full model **only modestly beats the efficiency-only baseline**: 1.5 points of accuracy and a 3.4% lower Brier score. Most of the edge over picking seeds comes from efficiency ratings alone. On 2008–2025, the actual champion was in the model's top 3 by title odds in 15 of 17 tournaments.
 
-*Development-time validation:* before folding 2026 into the final fit, a separate config trained on 2008–2025 only was evaluated against the complete, genuinely untrained 2026 season: 81.0% accuracy, 0.1339 Brier — comparable to (in fact slightly better than) its own in-sample average, evidence the model generalizes rather than overfits. That evaluation config is preserved at `data/calibrated_config_holdout2026.json` for reference; it is not what's deployed.
+The figure is 1,134 games and 0.1606, not the 1,071 games and 0.166 of the earlier 2008–2025 fit, because 2026 has since been added to the final training set. It is an in-sample score: the deployed parameters were fit on the games it is measured on.
+
+**Read these numbers as backtest fit, not forecasting skill**, for two reasons:
+
+- **The team ratings are end-of-season ratings**, so they include the results of the tournament games being predicted. Both the full model and the efficiency baseline benefit, and a real pre-tournament forecast should be expected to score worse.
+- **No year is fully held out.** The parameter search scores one shared parameter set against each year from 2017 on (it does not refit per fold), and that included 2026.
+
+Reproduce every figure above (read-only; add `--resim` to re-run the simulations, about 20 minutes):
 
 ```bash
-python backtest.py 2017 2019 2021 2023 2024 2025   # score picks against actual results
-python scripts/reliability_diagram.py               # per-probability-bin calibration check
+python3 scripts/verify_claims.py
 ```
 
-Backtest and reliability output isn't shipped in the repo (it's tens of thousands of lines of per-game data) — regenerate it with the commands above.
+## What it does
 
-### Known limitations
-Cross-validation folds are single tournament years (63 games each), so per-year Brier estimates carry real variance — the aggregate 1,134-game figure is more stable than any individual year's number. Per-round accuracy declines through the middle rounds as expected (Round of 64 ~78% down to Elite 8 ~68%) and the Final Four/Championship rounds, while showing higher raw accuracy, are only 36 and 18 games across 18 years respectively — too few to treat as evidence of genuine late-round strength rather than sample noise. The model predicts the favorite in the large majority of non-chalk games (picks the underdog only ~13-18% of the time) and its overall accuracy on actual upsets is only modestly above the base rate of upsets happening at all — it is a favorite-picking model with a selective, moderately-precise (~64%) upset call layered on top, not an upset-hunting one. The "upset aggressiveness" slider is a user-facing heuristic that shifts which side of a close call gets picked; it doesn't change the underlying win probabilities. A tournament year still in progress (before its Championship game has been played) runs on incomplete injury and roster data, so accuracy improves as the season fills in.
+- Interactive bracket: click a team to lock your pick, then re-simulate the rest
+- Win probability, projected spread and score, and a Lock / Strong / Lean / Toss-up tier for every game
+- Matchup breakdown showing how much each factor moved the margin, with injury what-ifs
+- Past years graded against what really happened, round by round
+- "Chaos" slider that shifts close calls toward upsets (a heuristic; it does not change the probabilities)
+- Optional Claude-written matchup notes when generating brackets offline (the live site makes no paid API calls)
 
-## What It Does
+## How it works
 
-- **Interactive bracket** — traditional bracket layout you can click to make picks
-- Picks every game in the bracket (all 63), not just the championship
-- Projects a spread and score for each matchup
-- Rates each pick with a confidence tier: Lock / Strong / Lean / Tossup
-- **Pick provenance labeling** — for any year with completed games, each matchup is marked as an actual historical result or a model projection, with a running scoreboard of the model's own picks against real outcomes, overall and per round
-- **Upset aggressiveness slider** — tune how many upsets the model picks (0% = chalk, 100% = chaos)
-- **Manual pick locking** — click any team to lock your pick, then re-simulate the rest
-- **Claude-powered analysis** — optional LLM-generated matchup insights (with caching)
-- Runs Monte Carlo simulations for championship and Final Four probabilities
+For each matchup the model computes expected efficiency (offense against opposing defense, tempo-adjusted), adjusts for schedule strength, coaching, program history, roster and possession factors, and converts the projected margin to a win probability with a Gaussian CDF. Weights are fit with `scipy.optimize.differential_evolution` to minimize Brier score (`scripts/calibrate.py`).
 
-## Quick Start
+Data comes from Bart Torvik, EvanMiya, ESPN, Sports-Reference, [danvk/march-madness-data](https://github.com/danvk/march-madness-data), BracketMatrix and Wikipedia.
+
+## Known limitations
+
+- Each year is only 63 games, so single-year scores are noisy.
+- Accuracy falls in the middle rounds (about 78% in the Round of 64, 68% in the Elite 8). Final Four and title games are too few (36 and 18) to read anything into.
+- It is a favorite-picking model with a selective upset call, not an upset hunter.
+- The `efficiency only` baseline uses a fixed, untuned scale.
+
+## Run it locally
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+uvicorn api:app --reload        # http://localhost:8000
+pytest tests/
 ```
+
+## Deployment
+
+The same page runs two ways:
+
+- **All in one** (current demo): the FastAPI app serves the page and the API (`Dockerfile`, `render.yaml`).
+- **Static site + API**: `python3 scripts/build_static.py` writes `site/`, which holds the page, default brackets, actual results, odds and benchmark as files. Only re-simulation, matchup analysis and injury what-ifs call the API. `vercel.json` builds this.
+
+| Variable (API server) | Purpose |
+|---|---|
+| `INJURY_ADMIN_TOKEN` | Enables `POST /injuries/{year}/update` for requests sending `Authorization: Bearer <token>`. Unset, all writes are refused. |
+| `ALLOWED_ORIGINS` | Extra comma-separated origins allowed to call the API. `https://bracketbrain.matthewgennarelli.com` and localhost are always allowed. |
+
+Set `BB_API_BASE` when building the static site to point it at a different API.
 
 ## Data Pipeline
 
@@ -110,31 +141,13 @@ Produces `data/results_all.json` with 1,134 games (18 tournament years, 2020 exc
 python scripts/calibrate.py
 ```
 
-Optimizes `ModelConfig` parameters via leave-one-year-out cross-validated Brier score minimization (see Methodology above). Saves to `data/calibrated_config.json`.
+Fits `ModelConfig` parameters to minimize Brier score and saves `data/calibrated_config.json`. The script calls its default mode cross-validation; see [Results](#results) for why its scores are not out-of-sample. `data/calibrated_config_holdout2026.json` is the earlier fit whose final step used 2008–2025 only.
 
 ### Backtest
 
 ```bash
 python backtest.py 2017 2019 2021 2023 2024 2025
 ```
-
-## How the Model Works
-
-### Per-Game Prediction
-1. Computes expected efficiency for each team (offense vs opponent defense, tempo-adjusted)
-2. Adjusts for schedule strength, coaching pedigree, program history, and possession metrics
-3. Calculates win probability via Gaussian CDF of the adjusted margin
-4. Blends with historical seed performance priors (weight learned via calibration)
-
-### Upset Aggressiveness
-At aggression 0, always picks the favorite. At aggression > 0, uses stochastic sampling with a probability shift toward underdogs proportional to the seed difference.
-
-### Interactive Bracket
-The HTML output includes a full client-side prediction engine (JavaScript port of the Python model) that enables:
-- Click any team to lock it as your pick
-- Adjust upset slider and re-simulate
-- See analysis for any matchup by clicking the game cell
-- Champion and downstream picks update instantly
 
 ## Output Structure
 
@@ -149,8 +162,10 @@ engine.py                    # Prediction model, bracket generation, calibrated 
 run.py                       # Main entry — generates interactive bracket HTML
 backtest.py                  # Score picks against actual historical results
 scripts/
+  build_static.py            # Static version of the site
+  verify_claims.py           # Recompute the README's headline numbers
   extract_results.py         # Extract game results (danvk 2010-2024, SR 2025+)
-  calibrate.py               # Optimize model parameters via cross-validated Brier score
+  calibrate.py               # Optimize model parameters via Brier score
   generate_analysis.py       # Claude-powered matchup analysis with caching
   fetch_torvik.py            # Torvik T-Rank CSV parser
   fetch_conf_tourney.py      # Conference tournament results (champions/finalists)
