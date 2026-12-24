@@ -8,6 +8,7 @@ Endpoints:
   POST /predict                     — predict one game
   GET  /bracket/{year}              — full bracket picks
   GET  /bracket/{year}/monte-carlo  — championship probabilities (N sims)
+  POST /injuries/{year}/update      — admin only, needs INJURY_ADMIN_TOKEN
 
 Usage:
   uvicorn api:app --reload
@@ -16,6 +17,7 @@ Usage:
 
 import collections
 import hashlib
+import hmac
 import io
 import json
 import logging
@@ -23,6 +25,7 @@ import os
 import sys
 import contextlib
 import re
+import threading
 import time
 from functools import lru_cache
 from datetime import datetime, timezone, timedelta
@@ -34,7 +37,7 @@ DATA_DIR = os.path.join(ROOT, "data")
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -108,10 +111,23 @@ app = FastAPI(
     version="2.0.0",
 )
 
-_ALLOWED_ORIGINS = [o.strip() for o in os.environ.get(
-    "ALLOWED_ORIGINS",
-    "http://localhost:8000,http://localhost:3000,http://127.0.0.1:8000"
-).split(",") if o.strip()]
+# The static site calls this API cross-origin. ALLOWED_ORIGINS adds to these
+# defaults (e.g. the *.vercel.app URL); it never widens to "*".
+_DEFAULT_ORIGINS = (
+    "https://bracketbrain.matthewgennarelli.com",
+    "http://localhost:8000",
+    "http://localhost:3000",
+    "http://127.0.0.1:8000",
+)
+
+
+def _allowed_origins() -> list[str]:
+    extra = os.environ.get("ALLOWED_ORIGINS", "").split(",")
+    origins = [o.strip().rstrip("/") for o in (*_DEFAULT_ORIGINS, *extra)]
+    return list(dict.fromkeys(o for o in origins if o and o != "*"))
+
+
+_ALLOWED_ORIGINS = _allowed_origins()
 
 app.add_middleware(
     CORSMiddleware,
@@ -163,25 +179,59 @@ def _cache_set(key: str, result):
 
 
 # ---------------------------------------------------------------------------
-# Rate limiting: per-IP request tracking for expensive endpoints
+# Rate limiting: per-IP request tracking for endpoints that compute
 # ---------------------------------------------------------------------------
 _RATE_LIMIT_WINDOW = 60  # seconds
-_MC_RATE_LIMIT = 10       # max Monte Carlo requests per IP per minute
-_rate_limit_store: dict = {}  # ip -> [(timestamp, ...)]
+_RATE_LIMITS = {          # max requests per IP per window
+    "monte_carlo": 10,    # thousands of simulated tournaments
+    "simulate": 60,       # one full bracket (63 predictions)
+    "matchup": 600,       # one prediction; the page asks for dozens at once
+}
+_rate_limit_store: dict = {}  # (bucket, ip) -> [timestamp, ...]
+_RATE_LIMIT_MAX_KEYS = 5000
+# Only one live Monte Carlo at a time: the free instance has a fraction of a CPU.
+_mc_lock = threading.Lock()
 
 
-def _check_rate_limit(ip: str, limit: int = _MC_RATE_LIMIT) -> bool:
-    """Return True if the request is allowed, False if rate limit exceeded."""
+def _client_ip(request: Request) -> str:
+    # Behind Render, request.client is the proxy. Cloudflare (in front of
+    # Render) sets CF-Connecting-IP and overwrites any client-supplied value.
+    forwarded = request.headers.get("cf-connecting-ip")
+    if forwarded:
+        return forwarded
+    return request.client.host if request.client else "unknown"
+
+
+def _check_rate_limit(request: Request, bucket: str) -> None:
+    """Raise 429 if this IP has used up its allowance for the bucket."""
     now = time.time()
     window_start = now - _RATE_LIMIT_WINDOW
-    hits = _rate_limit_store.get(ip, [])
-    hits = [t for t in hits if t > window_start]
-    if len(hits) >= limit:
-        _rate_limit_store[ip] = hits
-        return False
+    key = (bucket, _client_ip(request))
+    hits = [t for t in _rate_limit_store.get(key, []) if t > window_start]
+    if len(hits) >= _RATE_LIMITS[bucket]:
+        _rate_limit_store[key] = hits
+        raise HTTPException(status_code=429, detail="Too many requests. Try again in a minute.")
     hits.append(now)
-    _rate_limit_store[ip] = hits
-    return True
+    if len(_rate_limit_store) >= _RATE_LIMIT_MAX_KEYS:
+        _rate_limit_store.clear()
+    _rate_limit_store[key] = hits
+
+
+# ---------------------------------------------------------------------------
+# Admin auth: writes are off unless INJURY_ADMIN_TOKEN is set
+# ---------------------------------------------------------------------------
+_ADMIN_TOKEN_ENV = "INJURY_ADMIN_TOKEN"
+
+
+def _require_admin(authorization: Optional[str]) -> None:
+    secret = os.environ.get(_ADMIN_TOKEN_ENV, "").strip()
+    if not secret:
+        raise HTTPException(status_code=503, detail="Injury updates are disabled on this server.")
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not hmac.compare_digest(
+        token.strip().encode("utf-8"), secret.encode("utf-8")
+    ):
+        raise HTTPException(status_code=401, detail="Missing or wrong admin token.")
 
 
 def _load_config(num_sims: int = 10000) -> ModelConfig:
@@ -550,8 +600,8 @@ def _lookup_team(name: str, year: int) -> dict:
 # ---------------------------------------------------------------------------
 
 class PredictRequest(BaseModel):
-    team_a: str
-    team_b: str
+    team_a: str = Field(max_length=100)
+    team_b: str = Field(max_length=100)
     year: int = 2026
     game_site: Optional[str] = None  # "home_a", "home_b", or None (neutral)
     seed_a: Optional[int] = None
@@ -559,8 +609,9 @@ class PredictRequest(BaseModel):
 
 
 class SimulateRequest(BaseModel):
-    upset_aggression: float = 0.0
-    locked_picks: Dict[str, str] = Field(default_factory=dict)  # game_id -> team_name
+    upset_aggression: float = Field(default=0.0, ge=0.0, le=1.0)
+    # game_id -> team_name; a bracket only has 67 games
+    locked_picks: Dict[str, str] = Field(default_factory=dict, max_length=100)
 
 
 # ---------------------------------------------------------------------------
@@ -602,38 +653,6 @@ def health():
     }
 
 
-@app.get("/debug/picks-sample")
-def debug_picks_sample(year: int = 2026, upset_aggression: float = 0.0):
-    """Return first 8 R64 picks for direct local vs Render comparison."""
-    bracket, ff_matchups, quadrant_order = _load_bracket_for_year(year)
-    config = _load_config()
-    grading_locks = _completed_tournament_locked_picks(year, bracket, quadrant_order, ff_matchups)
-    with contextlib.redirect_stdout(io.StringIO()):
-        result = generate_bracket_picks(
-            bracket,
-            config=config,
-            upset_aggression=upset_aggression,
-            quadrant_order=quadrant_order,
-            ff_matchups=ff_matchups,
-            data_dir=DATA_DIR,
-            year=year,
-            locked_picks=None,
-            grading_locks=grading_locks,
-        )
-    picks = [p for p in result["picks"] if p.get("round") == 64][:8]
-    return {
-        "year": year,
-        "upset_aggression": upset_aggression,
-        "champion": result["champion"],
-        "quadrant_order": quadrant_order,
-        "sample_picks": [
-            {"region": p["region"], "team_a": p["team_a"], "team_b": p["team_b"],
-             "pick": p["pick"], "win_prob_a": p.get("win_prob_a")}
-            for p in picks
-        ],
-    }
-
-
 @app.get("/teams/{year}")
 def get_teams(year: int):
     teams = load_teams_merged(DATA_DIR, year)
@@ -645,7 +664,8 @@ def get_teams(year: int):
 
 
 @app.post("/predict")
-def predict(req: PredictRequest):
+def predict(req: PredictRequest, request: Request):
+    _check_rate_limit(request, "matchup")
     raw_a = _lookup_team(req.team_a, req.year)
     raw_b = _lookup_team(req.team_b, req.year)
 
@@ -675,6 +695,7 @@ def predict(req: PredictRequest):
 
 @app.get("/bracket/{year}")
 def get_bracket(
+    request: Request,
     year: int,
     upset_aggression: float = Query(default=0.0, ge=0.0, le=1.0),
     live: bool = Query(default=False),
@@ -709,6 +730,7 @@ def get_bracket(
     if cached is not None:
         return cached
 
+    _check_rate_limit(request, "simulate")
     bracket, ff_matchups, quadrant_order = _load_bracket_for_year(year)
     config = _load_config()
     # grading_locks (real results) is cheap -- no predict_game calls, just a
@@ -759,11 +781,12 @@ def get_bracket_actual(year: int):
 
 
 @app.post("/bracket/{year}/simulate")
-def simulate_bracket(year: int, req: SimulateRequest):
+def simulate_bracket(year: int, req: SimulateRequest, request: Request):
     """Generate bracket picks respecting the user's own manually-locked picks
     (click a team to lock it, re-simulate the rest). Real historical results
     are NOT merged into advancement here -- only the user's own locks are;
     actual results still show as a grading overlay via grading_locks."""
+    _check_rate_limit(request, "simulate")
     bracket, ff_matchups, quadrant_order = _load_bracket_for_year(year)
     config = _load_config()
     grading_locks = _completed_tournament_locked_picks(year, bracket, quadrant_order, ff_matchups)
@@ -791,14 +814,15 @@ def simulate_bracket(year: int, req: SimulateRequest):
 
 @app.get("/analyze")
 def analyze_matchup_endpoint(
-    team_a: str = Query(...),
-    team_b: str = Query(...),
+    request: Request,
+    team_a: str = Query(..., max_length=100),
+    team_b: str = Query(..., max_length=100),
     year: int = Query(default=2026),
     seed_a: Optional[int] = Query(default=None),
     seed_b: Optional[int] = Query(default=None),
-    region: Optional[str] = Query(default=None),
-    round_name: Optional[str] = Query(default=None),
-    injury_overrides: Optional[str] = Query(default=None),
+    region: Optional[str] = Query(default=None, max_length=40),
+    round_name: Optional[str] = Query(default=None, max_length=40),
+    injury_overrides: Optional[str] = Query(default=None, max_length=5000),
 ):
     """Return full matchup analysis for display. Used when matchup is not in
     pre-generated picks (e.g. downstream game after user changed an upstream pick).
@@ -806,6 +830,7 @@ def analyze_matchup_endpoint(
       e.g. '{"Duke|Kyle Filipowski":"out","Duke|Jared McCain":"healthy"}'
       Use status "healthy" to remove a player from the injury list entirely.
     """
+    _check_rate_limit(request, "matchup")
     cache_key = None
     if not injury_overrides:
         cache_key = (
@@ -833,7 +858,9 @@ def analyze_matchup_endpoint(
         import json as _json
         try:
             overrides = _json.loads(injury_overrides)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, RecursionError):
+            overrides = {}
+        if not isinstance(overrides, dict):
             overrides = {}
         for team_dict, team_name in [(raw_a, team_a), (raw_b, team_b)]:
             if "injuries" not in team_dict:
@@ -842,7 +869,7 @@ def analyze_matchup_endpoint(
             for inj in team_dict["injuries"]:
                 key = f"{team_name}|{inj.get('player', '')}"
                 if key in overrides:
-                    new_status = overrides[key]
+                    new_status = str(overrides[key])[:20]
                     if new_status.lower() in ("healthy", "active", "playing", "remove"):
                         continue  # Remove from injury list
                     inj = dict(inj, status=new_status)
@@ -1040,19 +1067,34 @@ def get_injuries(year: int):
         return json.load(f)
 
 
+_INJURY_STATUSES = {
+    "out", "doubtful", "questionable", "probable", "day-to-day",
+    "healthy", "active", "playing", "remove",
+}
+
+
 @app.post("/injuries/{year}/update")
 def update_injury(
     year: int,
-    team: str = Query(...),
-    player: str = Query(...),
+    team: str = Query(..., min_length=1, max_length=100),
+    player: str = Query(..., min_length=1, max_length=100),
     status: str = Query(..., description="out, doubtful, questionable, probable, day-to-day, healthy (removes)"),
+    authorization: Optional[str] = Header(default=None),
 ):
     """Add, update, or remove a single injury entry. BPR data auto-populated from EvanMiya.
+
+    Admin only: send "Authorization: Bearer $INJURY_ADMIN_TOKEN". Refuses every
+    write when that variable is unset.
 
     Examples:
       POST /injuries/2026/update?team=Duke&player=Patrick Ngongba&status=out
       POST /injuries/2026/update?team=UCLA&player=Donovan Dent&status=healthy
     """
+    _require_admin(authorization)
+    if status.lower() not in _INJURY_STATUSES:
+        raise HTTPException(status_code=422, detail=f"status must be one of {sorted(_INJURY_STATUSES)}")
+    if year not in _available_years():
+        raise HTTPException(status_code=404, detail=f"No bracket found for {year}")
     path = os.path.join(DATA_DIR, f"injuries_{year}.json")
     if os.path.isfile(path):
         with open(path) as f:
@@ -1149,7 +1191,7 @@ def get_benchmark():
 def get_monte_carlo(
     request: Request,
     year: int,
-    sims: int = Query(default=10000, ge=100, le=100000),
+    sims: int = Query(default=10000, ge=100, le=10000),
 ):
     # Default sims: always serve the precomputed artifact directly, no per-request
     # computation at all -- this is the page-load path and must be fast even on a
@@ -1171,9 +1213,7 @@ def get_monte_carlo(
             _static_artifact_cache[f"mc_{year}"] = precomputed
             return _static_json_response(precomputed)
 
-    ip = request.client.host if request.client else "unknown"
-    if not _check_rate_limit(ip):
-        raise HTTPException(status_code=429, detail="Too many Monte Carlo requests. Try again in a minute.")
+    _check_rate_limit(request, "monte_carlo")
 
     inputs_mtime = _prediction_inputs_mtime(year)
     cache_key = f"mc_live_{year}_{sims}_{inputs_mtime}"
@@ -1183,14 +1223,19 @@ def get_monte_carlo(
 
     bracket, ff_matchups, quadrant_order = _load_bracket_for_year(year)
     config = _load_config(num_sims=sims)
-    with contextlib.redirect_stdout(io.StringIO()):
-        mc = run_monte_carlo(
-            bracket,
-            config=config,
-            year=year,
-            quadrant_order=quadrant_order,
-            ff_matchups=ff_matchups,
-        )
+    if not _mc_lock.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="A simulation is already running. Try again shortly.")
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            mc = run_monte_carlo(
+                bracket,
+                config=config,
+                year=year,
+                quadrant_order=quadrant_order,
+                ff_matchups=ff_matchups,
+            )
+    finally:
+        _mc_lock.release()
 
     result = {
         "year": year,
@@ -1208,7 +1253,7 @@ def get_monte_carlo(
 
 
 @app.get("/bracket/{year}/scores")
-def get_bracket_scores(year: int, days: int = Query(default=21, ge=0, le=30)):
+def get_bracket_scores(request: Request, year: int, days: int = Query(default=21, ge=0, le=30)):
     """Live/final tournament scores keyed by bracket team names in both team orders."""
     # Fully recorded year -> static forever (results_{year}.json doesn't change
     # without a redeploy). Cached in-process and browser/Cloudflare-cacheable.
@@ -1226,6 +1271,7 @@ def get_bracket_scores(year: int, days: int = Query(default=21, ge=0, le=30)):
     if entry and (time.time() - entry.get("cached_at", 0)) < SCORES_CACHE_TTL:
         return entry.get("result", {})
 
+    _check_rate_limit(request, "simulate")
     result = _build_bracket_scores_result(year, days=days)
     _cache[cache_key] = {"result": result, "cached_at": time.time()}
     return result
